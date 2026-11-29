@@ -1,0 +1,4 @@
+{
+  "APP_ENV": "prod",
+  "API_BASE_URL": "https://live.pnehomes.com/api/v1"
+}

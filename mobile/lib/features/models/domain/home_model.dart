@@ -1,0 +1,49 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'home_model.freezed.dart';
+part 'home_model.g.dart';
+
+/// A 3D home as the API describes it (docs/API.md, GET /models).
+@freezed
+abstract class HomeModel with _$HomeModel {
+  const factory HomeModel({
+    required int id,
+    required String name,
+    String? description,
+    int? bedrooms,
+    double? areaSqm,
+    String? scaleNote,
+
+    /// Size of the GLB in bytes.
+    int? fileSize,
+
+    /// SHA-256 of the GLB. A cached copy is stale when this differs.
+    String? checksumSha256,
+
+    /// The server thinks phones may struggle to show this in AR.
+    @Default(false) bool isLargeForAr,
+
+    /// Needs the bearer token.
+    String? thumbnailUrl,
+    DateTime? publishedAt,
+    DateTime? updatedAt,
+  }) = _HomeModel;
+
+  factory HomeModel.fromJson(Map<String, dynamic> json) =>
+      _$HomeModelFromJson(json);
+}
+
+/// One page of the model list.
+@freezed
+abstract class ModelsPage with _$ModelsPage {
+  const factory ModelsPage({
+    required List<HomeModel> items,
+    required int currentPage,
+    required int lastPage,
+    required int total,
+  }) = _ModelsPage;
+
+  const ModelsPage._();
+
+  bool get hasMore => currentPage < lastPage;
+}

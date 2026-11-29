@@ -1,6 +1,6 @@
 # PNEHOMES AR — Plan
 
-Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 (backend foundation), 3 (dashboard) and 4 (mobile API) are complete.
+Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 to 5 are complete: backend foundation, dashboard, mobile API, Flutter foundation.
 Versions below were checked against official sources on 2026-11-29, not taken from memory.
 
 ## 1. Open decisions (yours)
@@ -270,3 +270,15 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - Tokens have no timed expiry. They end on logout, deactivation, admin password reset or user deletion.
 - The signed file URL carries the user ID and is re-checked on every use, so removing access also kills links already issued.
 - In local development PHP streams downloads and answers an out-of-bounds Range with the whole file rather than 416. nginx handles this correctly in production (to be confirmed in Phase 9).
+
+### Phase 5 — Flutter foundation (done)
+
+- Flutter 3.47.7, `com.raghdkun.pnehomesar` on both platforms, app name PNEHOMES AR, min iOS 15.0.
+- Riverpod 3 without the code generator: plain `AsyncNotifier` classes are short, and it removes one generator from the build. `freezed` and `json_serializable` still use `build_runner`.
+- Riverpod's automatic retry of failed providers is switched off; failures show an error with a Try again button.
+- `connectivity_plus` is not added yet; it comes with the mobile-data warning in Phase 6.
+- The model list is saved to a small JSON file so it can be shown offline. It is deleted on sign-out.
+- Generated Dart files are not committed.
+- `env/staging.json` holds a placeholder URL because no staging server was specified.
+- Skipped: the `mobile-app-design` review skills, because their `uxkin` server is not authorised. Screens were checked by hand on the iOS Simulator; a design review is still due in Phase 8.
+- Not verified: anything on Android beyond a debug build compiling; a physical device; dark mode and tablet layouts on a simulator (covered by widget tests only).

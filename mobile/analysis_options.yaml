@@ -1,0 +1,21 @@
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - android/**
+    - ios/**
+  errors:
+    # Generated-code annotation on freezed factories.
+    invalid_annotation_target: ignore
+
+linter:
+  rules:
+    # This is an application, not a published library: every public member
+    # having a doc comment would be noise. Comments explain intent instead.
+    public_member_api_docs: false
+    # Asks for the `new` constructor shorthand. freezed factories must keep
+    # the class name, so applying it would leave two styles side by side.
+    unnecessary_type_name_in_constructor: false
