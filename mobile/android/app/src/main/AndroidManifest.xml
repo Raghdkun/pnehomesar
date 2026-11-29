@@ -1,4 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- AR shows the model through the camera. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- AR is optional: devices without a camera or ARCore can still install
+         the app and use the 3D view. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false"/>
+    <!-- The AR plugin declares location for a feature this app does not use. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
+    <!-- Lets the system show download progress while the app is in the background. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="PNEHOMES AR"
@@ -28,6 +39,8 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- "optional": install on any device, enable AR where ARCore exists. -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" tools:replace="android:value"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

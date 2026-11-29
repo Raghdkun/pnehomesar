@@ -7,7 +7,7 @@ View 3D homes (`.glb`, exported from Unreal Engine) in augmented reality on a ph
 | `backend/` | Laravel 13 + Inertia/React admin dashboard and the `/api/v1` JSON API |
 | `mobile/` | Flutter app for iOS and Android. See [`mobile/README.md`](mobile/README.md) |
 | `deploy/` | Production compose file, host nginx config, deploy script (Phase 9) |
-| `docs/` | [`PLAN.md`](docs/PLAN.md), [`API.md`](docs/API.md), and later `DEPLOYMENT.md`, `TESTING.md` |
+| `docs/` | [`PLAN.md`](docs/PLAN.md), [`API.md`](docs/API.md), [`TESTING.md`](docs/TESTING.md), and later `DEPLOYMENT.md` |
 
 Build status and decisions are tracked in [`docs/PLAN.md`](docs/PLAN.md).
 

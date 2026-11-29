@@ -1,3 +1,4 @@
+import ARKit
 import Flutter
 import UIKit
 
@@ -12,5 +13,18 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    // Tells the app whether to offer the AR modes on this device.
+    let channel = FlutterMethodChannel(
+      name: "pnehomesar/ar",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { call, result in
+      if call.method == "isSupported" {
+        result(ARWorldTrackingConfiguration.isSupported)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

@@ -47,3 +47,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // For the AR-support check in MainActivity. Keep in step with the
+    // version ar_flutter_plugin_plus uses.
+    implementation("com.google.ar:core:1.52.0")
+}

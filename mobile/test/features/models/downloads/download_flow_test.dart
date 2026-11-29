@@ -5,7 +5,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pnehomesar/core/storage/session_storage.dart';
+import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
+import 'package:pnehomesar/features/viewer/domain/ar_viewer_service.dart';
+import 'package:vector_math/vector_math_64.dart' show Vector3;
 
+import '../../../helpers/ar_fakes.dart';
 import '../../../helpers/download_fakes.dart';
 import '../../../helpers/fakes.dart';
 import '../../../helpers/pump_app.dart';
@@ -21,6 +25,8 @@ void main() {
   late Directory directory;
   late FakeTransferEngine engine;
   late FakeDeviceConditions device;
+  late FakeArViewerService ar;
+  GlbInspector? inspector;
 
   Map<String, dynamic> model({String? sum, int? size, bool large = false}) => {
     ...modelJson(1, name: 'Cedar Villa'),
@@ -50,6 +56,8 @@ void main() {
     directory = Directory.systemTemp.createTempSync('download_flow_test');
     engine = FakeTransferEngine(directory);
     device = FakeDeviceConditions();
+    ar = FakeArViewerService();
+    inspector = null;
     storage = InMemorySessionStorage(
       const StoredSession(token: '1|token', user: testUser),
     );
@@ -68,6 +76,8 @@ void main() {
         cacheDirectory: directory,
         engine: engine,
         device: device,
+        ar: ar,
+        inspector: inspector,
       ),
     );
     await tester.settleIo();
@@ -313,5 +323,96 @@ void main() {
           .where((entity) => entity.path.endsWith('.glb')),
       isEmpty,
     );
+  });
+
+  group('AR modes', () {
+    Future<void> download(WidgetTester tester) async {
+      await openDetail(tester);
+      await tester.tap(find.byKey(const Key('download-start')));
+      await tester.settleIo();
+      await finishDownload(tester);
+    }
+
+    testWidgets('are offered on a device that supports AR', (tester) async {
+      await download(tester);
+
+      expect(find.byKey(const Key('open-3d')), findsOneWidget);
+      expect(find.byKey(const Key('open-ar-tabletop')), findsOneWidget);
+      expect(find.byKey(const Key('open-ar-life-size')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('open-ar-tabletop')));
+      await tester.settleIo();
+
+      expect(find.byKey(const Key('fake-ar-view')), findsOneWidget);
+      expect(find.byKey(const Key('ar-hint')), findsOneWidget);
+    });
+
+    testWidgets('are hidden on a device without AR; the 3D view stays', (
+      tester,
+    ) async {
+      ar.support = ArAvailability.unsupported;
+
+      await download(tester);
+
+      expect(find.byKey(const Key('open-3d')), findsOneWidget);
+      expect(find.byKey(const Key('open-ar-tabletop')), findsNothing);
+      expect(find.byKey(const Key('open-ar-life-size')), findsNothing);
+    });
+
+    testWidgets('life-size opens the life-size mode', (tester) async {
+      await download(tester);
+
+      await tester.tap(find.byKey(const Key('open-ar-life-size')));
+      await tester.settleIo();
+      ar.session.tapSurface();
+      await tester.settleIo();
+
+      expect(ar.session.placement!.scale, 1);
+      expect(find.text('Life size 1:1'), findsOneWidget);
+    });
+
+    testWidgets('refuse a model too detailed for AR instead of crashing', (
+      tester,
+    ) async {
+      inspector = (_) async => GlbInfo(
+        min: Vector3(-5, 0, -4),
+        max: Vector3(5, 3, 4),
+        triangles: 10893976,
+        textures: 950,
+        meshes: 3219,
+      );
+
+      await download(tester);
+      await tester.tap(find.byKey(const Key('open-ar-tabletop')));
+      await tester.settleIo();
+
+      expect(find.text('Too detailed for AR'), findsOneWidget);
+      expect(find.textContaining('10.9 million triangles'), findsOneWidget);
+      expect(find.byKey(const Key('fake-ar-view')), findsNothing);
+    });
+  });
+
+  testWidgets('refuses to open a model too large for the 3D view', (
+    tester,
+  ) async {
+    serve(model(size: 1081842796, large: true));
+    await openDetail(tester);
+
+    // Said before the user spends a gigabyte of data on it.
+    expect(
+      find.textContaining('cannot display a model this size'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('download-start')));
+    await tester.settleIo();
+    await finishDownload(tester);
+
+    await tester.ensureVisible(find.byKey(const Key('open-3d')));
+    await tester.tap(find.byKey(const Key('open-3d')));
+    await tester.settleIo();
+
+    expect(find.text('Too large to display'), findsOneWidget);
+    expect(find.byKey(const Key('fake-orbit-viewer')), findsNothing);
   });
 }

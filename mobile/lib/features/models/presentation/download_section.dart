@@ -7,10 +7,10 @@ import 'package:pnehomesar/core/widgets/formatters.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
-
-/// Above this size, opening the 3D view asks first: the whole file has to
-/// fit in memory and older phones may not manage it.
-const int kHeavyModelBytes = 300 * 1024 * 1024;
+import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
+import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
+import 'package:pnehomesar/features/viewer/domain/ar_viewer_service.dart';
+import 'package:pnehomesar/features/viewer/domain/model_limits.dart';
 
 /// Download controls and the ways to explore a model, on its detail screen.
 class DownloadSection extends ConsumerWidget {
@@ -102,8 +102,39 @@ class DownloadSection extends ConsumerWidget {
     if (confirmed ?? false) await _controller(ref).delete();
   }
 
+  Future<void> _explain(
+    BuildContext context, {
+    required String title,
+    required String message,
+  }) => showAdaptiveDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog.adaptive(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _open3d(BuildContext context) async {
-    if ((model.fileSize ?? 0) > kHeavyModelBytes) {
+    if (ModelLimits.blocksViewer(model.fileSize)) {
+      await _explain(
+        context,
+        title: 'Too large to display',
+        message:
+            'This model is ${formatBytes(model.fileSize)}. Phones cannot '
+            'hold a model this size in memory, and trying would close the '
+            'app. Ask your administrator for a lighter version of this '
+            'model.',
+      );
+      return;
+    }
+
+    if (ModelLimits.warnsViewer(model.fileSize)) {
       final proceed = await showAdaptiveDialog<bool>(
         context: context,
         builder: (context) => AlertDialog.adaptive(
@@ -132,6 +163,45 @@ class DownloadSection extends ConsumerWidget {
     await context.push(AppRoutes.viewer(model.id), extra: model.name);
   }
 
+  Future<void> _openAr(
+    BuildContext context,
+    WidgetRef ref, {
+    required String path,
+    required bool lifeSize,
+  }) async {
+    int? triangles;
+
+    try {
+      triangles = (await ref.read(glbInfoProvider(path).future)).triangles;
+    } on Object {
+      // Unknown complexity: the file-size limit still applies.
+    }
+
+    if (!context.mounted) return;
+
+    if (ModelLimits.blocksAr(fileSize: model.fileSize, triangles: triangles)) {
+      final detail = triangles == null
+          ? ''
+          : ' with ${_millions(triangles)} triangles';
+
+      await _explain(
+        context,
+        title: 'Too detailed for AR',
+        message:
+            'This model is ${formatBytes(model.fileSize)}$detail. AR needs '
+            'memory for the camera as well, and a model this '
+            'heavy would close the app. Ask your administrator for a '
+            'lighter version for AR.',
+      );
+      return;
+    }
+
+    await context.push(
+      AppRoutes.ar(model.id, lifeSize: lifeSize),
+      extra: model.name,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -140,9 +210,12 @@ class DownloadSection extends ConsumerWidget {
     return switch (download) {
       AsyncData(:final value) => switch (value) {
         NotDownloaded() => _Panel(
-          message:
-              'Download this model to explore it. It stays on this device '
-              'and works without a connection.',
+          message: ModelLimits.blocksViewer(model.fileSize)
+              ? 'This model is very large. It can be downloaded, but phones '
+                    'cannot display a model this size. Ask your '
+                    'administrator for a lighter version.'
+              : 'Download this model to explore it. It stays on this device '
+                    'and works without a connection.',
           actions: [
             FilledButton.icon(
               key: const Key('download-start'),
@@ -214,7 +287,7 @@ class DownloadSection extends ConsumerWidget {
           hint: 'Large models take a moment to verify.',
           showProgress: true,
         ),
-        Downloaded(:final checksumSha256) => Column(
+        Downloaded(:final checksumSha256, :final path) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (model.checksumSha256 != null &&
@@ -247,6 +320,34 @@ class DownloadSection extends ConsumerWidget {
               icon: const Icon(Icons.threed_rotation_rounded),
               label: const Text('View in 3D'),
             ),
+            // AR modes exist only where the device supports AR.
+            if (ref.watch(arAvailabilityProvider).value ==
+                ArAvailability.supported) ...[
+              const SizedBox(height: Gaps.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('open-ar-tabletop'),
+                      onPressed: () =>
+                          _openAr(context, ref, path: path, lifeSize: false),
+                      icon: const Icon(Icons.table_restaurant_outlined),
+                      label: const Text('AR tabletop'),
+                    ),
+                  ),
+                  const SizedBox(width: Gaps.sm),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('open-ar-life-size'),
+                      onPressed: () =>
+                          _openAr(context, ref, path: path, lifeSize: true),
+                      icon: const Icon(Icons.directions_walk_rounded),
+                      label: const Text('AR life-size'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: Gaps.sm),
             Row(
               children: [
@@ -299,6 +400,10 @@ class DownloadSection extends ConsumerWidget {
     };
   }
 }
+
+String _millions(int count) => count >= 1000000
+    ? '${(count / 1000000).toStringAsFixed(1)} million'
+    : '${(count / 1000).round()} thousand';
 
 String _formatRemaining(Duration duration) {
   if (duration.inHours >= 1) {

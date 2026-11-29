@@ -18,8 +18,13 @@ import 'package:pnehomesar/features/models/data/downloads/model_library.dart';
 import 'package:pnehomesar/features/models/data/models_cache.dart';
 import 'package:pnehomesar/features/models/data/models_repository_impl.dart';
 import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
+import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
+import 'package:pnehomesar/features/viewer/data/camera_permission.dart';
+import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
+import 'package:vector_math/vector_math_64.dart' show Vector3;
 
+import 'ar_fakes.dart';
 import 'download_fakes.dart';
 import 'fakes.dart';
 
@@ -63,7 +68,22 @@ List<Override> appOverrides({
   required Directory cacheDirectory,
   FakeTransferEngine? engine,
   FakeDeviceConditions? device,
+  FakeArViewerService? ar,
+  FakeCameraPermission? camera,
+  GlbInspector? inspector,
 }) => [
+  arViewerServiceProvider.overrideWithValue(ar ?? FakeArViewerService()),
+  cameraPermissionProvider.overrideWithValue(camera ?? FakeCameraPermission()),
+  glbInspectorProvider.overrideWithValue(
+    inspector ??
+        (_) async => GlbInfo(
+          min: Vector3(-5, 0, -4),
+          max: Vector3(5, 3, 4),
+          triangles: 12,
+          textures: 0,
+          meshes: 1,
+        ),
+  ),
   transferEngineProvider.overrideWithValue(
     engine ?? FakeTransferEngine(cacheDirectory),
   ),

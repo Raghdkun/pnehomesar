@@ -2,7 +2,7 @@
 
 Flutter app for iOS and Android. A user signs in, sees the models an admin assigned to them, and explores them in 3D and AR.
 
-Status: sign-in, model list, model detail, resumable download with checksum verification, the 3D orbit viewer and settings work. AR arrives in Phase 7 (see [`docs/PLAN.md`](../docs/PLAN.md)).
+Status: sign-in, model list, model detail, resumable download with checksum verification, the 3D orbit viewer and settings work. AR tabletop and life-size are implemented but have never run on a physical device: follow [`docs/TESTING.md`](../docs/TESTING.md).
 
 ## Run
 
@@ -45,7 +45,7 @@ lib/
     auth/      data / domain / presentation
     models/    data / domain / presentation
     settings/  presentation
-    viewer/    presentation (3D orbit view; AR in Phase 7)
+    viewer/    data / domain / presentation (3D orbit view, AR tabletop, AR life-size)
 ```
 
 - **State:** Riverpod 3 notifiers. **Routing:** go_router with one auth guard in `core/routing/app_router.dart`.
@@ -54,12 +54,15 @@ lib/
 - **Models:** `freezed` + `json_serializable`. Generated files (`*.g.dart`, `*.freezed.dart`) are not committed; run `build_runner` after cloning.
 - **Downloads:** `background_downloader` behind a `TransferEngine` interface (background URLSession on iOS, WorkManager on Android, resume with HTTP Range). Files are verified with SHA-256 on a background isolate, then kept in the app's private support directory. They are deleted when the session ends or the model is unassigned.
 - **3D view:** `thermion_flutter` (Filament) behind an `OrbitViewerBuilder` provider, so the renderer can be swapped without touching the screen.
+- **AR:** `ar_flutter_plugin_plus` (ARKit + SceneKit, ARCore + Filament) behind the `ArViewerService` interface. AR buttons are hidden on devices without AR. `ModelLimits` refuses models too heavy to open.
 - **Errors:** every server or network problem becomes an `AppFailure` in `core/networking/failure_mapper.dart`. Screens never see a raw exception.
 
 ## Platform notes
 
 - **iOS Simulator needs an Apple Silicon Mac.** The 3D engine ships arm64-only simulator binaries, so `x86_64` is excluded for simulator builds in `ios/Flutter/*.xcconfig`.
 - **Android:** `android/build.gradle.kts` raises the compile SDK of plugin modules to 36, because one plugin still declares 33.
+- **Java:** the AR plugin pins a Java 17 toolchain; `android/settings.gradle.kts` lets Gradle download one if the machine only has a newer JDK.
+- **CocoaPods:** the AR plugin has no Swift Package Manager support yet, so iOS builds run `pod install`.
 - **Large models:** the 3D engine reads the whole GLB into memory before decoding it. Files of several hundred MB may not open on phones with little free memory; the app warns above 300 MB and shows a message instead of crashing when loading fails. A hard out-of-memory kill by the operating system cannot be caught.
 
 ## Checks

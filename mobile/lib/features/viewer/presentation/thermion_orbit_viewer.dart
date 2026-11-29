@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
 import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as v;
 
@@ -87,6 +90,34 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
     }
   }
 
+  /// Scale and centre the model so it fills the view whatever its real
+  /// size or wherever its origin is.
+  ///
+  /// The bounds come from the file's own description rather than from the
+  /// engine: for a real Unreal export the engine's bounding box was many
+  /// times too large and the model appeared as a speck. (thermion_flutter
+  /// 0.7.0 also accepts `transformToUnitCube` on the widget without
+  /// applying it.)
+  Future<void> _fitToView(ThermionAsset<dynamic> asset) async {
+    try {
+      final info = await inspectGlb(widget.filePath);
+      final size = info.size;
+      final longest = [size.x, size.y, size.z].reduce(math.max);
+
+      if (!info.hasBounds || longest <= 0) throw StateError('no bounds');
+
+      final scale = 2 / longest;
+
+      await asset.setTransform(
+        v.Matrix4.identity()
+          ..scaleByVector3(v.Vector3.all(scale))
+          ..translateByVector3(-info.center),
+      );
+    } on Object {
+      await asset.transformToUnitCube();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ViewerWidget(
@@ -100,10 +131,7 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
       directLight: _keyLight,
       onViewerAvailable: _addFillLights,
       onAssetLoaded: (_, asset) async {
-        // Scale and centre the model to fit the view whatever its real
-        // size. thermion_flutter 0.7.0 accepts transformToUnitCube on the
-        // widget but does not apply it, so it is done here.
-        await asset.transformToUnitCube();
+        await _fitToView(asset);
         if (mounted) widget.onLoaded();
       },
       initial: const SizedBox.expand(),

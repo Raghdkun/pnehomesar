@@ -1,0 +1,164 @@
+# PNEHOMES AR — Testing
+
+## What is tested automatically
+
+| Suite | Command (from) | Covers |
+|---|---|---|
+| Backend | `composer test` (`backend/`) | Pint, Larastan, 227 Pest tests: auth, roles, chunked upload, resume, queue assembly, assignments, API access rules, signed downloads |
+| Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
+| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 138 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
+| Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
+
+The backend tests need the `postgres` dev container running.
+
+## What cannot be tested automatically
+
+AR needs a real camera, real motion sensors and a real room. A simulator or emulator reports "AR not supported", so there the app hides the AR buttons, which is itself the correct behaviour but tests nothing else.
+
+**Never run on any device so far:** the AR camera view, surface detection, model placement, AR gestures, the camera permission dialogs, and anything at all on Android beyond compiling.
+
+The AR screen's own logic (permission states, hints, scale and rotation maths, reposition, reset, failure handling) is covered by widget tests using a fake AR session. Those tests prove the app reacts correctly to what the AR plugin reports. They do not prove the plugin reports it.
+
+## Before you start
+
+- A recent iPhone (iOS 15 or later, any model with ARKit: iPhone 6s and newer) and an [ARCore-supported Android phone](https://developers.google.com/ar/devices) on Android 7 or later.
+- A release or profile build. On Android the AR plugin's own notes say tracking is poor in debuggable builds:
+
+  ```bash
+  flutter run --release --dart-define-from-file=env/prod.json
+  ```
+
+- A user account with at least two assigned, published models:
+  - one **small** model, under about 50 MB;
+  - one of your **real** exports.
+- A well-lit room with a textured floor (not a plain glossy one) and a table.
+- About 3 × 3 m of clear floor for life-size mode. Somewhere larger, ideally outdoors, for a whole house.
+
+## Model size: read this first
+
+Both the 3D view and AR load the entire GLB into memory and then decode every mesh and texture.
+
+Tested with a real Unreal Engine 5.8 export (`Lvl_FirstPerson.glb`: 1.08 GB, about 11 million triangles, 950 textures, a house on a 60 × 49 m plot):
+
+| Step | Result |
+|---|---|
+| Chunked upload in the dashboard (129 chunks) | Worked. Stored SHA-256 identical to the source file |
+| Queue processing | Worked, worker memory about 76 MB |
+| Download in the app, with a pause and resume | Worked. File on the device identical to the source |
+| 3D view, iOS Simulator | **The app was killed** (native abort at 2.6 GB of memory). Not catchable |
+| AR | Not attempted: it would fail the same way |
+
+The same model reduced with [glTF Transform](https://gltf-transform.dev) to 145 MB (1.75 million triangles, textures capped at 256 px) opened in the 3D view on the Simulator using about 950 MB of memory.
+
+So the app now refuses, with an explanation, instead of crashing:
+
+| Limit | Value | Where |
+|---|---|---|
+| 3D view asks first | over 300 MB | `ModelLimits.viewerWarnBytes` |
+| 3D view refuses | over 600 MB | `ModelLimits.viewerMaxBytes` |
+| AR refuses | over 200 MB, or over 2 million triangles | `ModelLimits.arMaxBytes`, `arMaxTriangles` |
+
+These numbers are conservative guesses from one model on a simulator. **Part of device testing is finding the real limits for your phones**, then adjusting `mobile/lib/features/viewer/domain/model_limits.dart`.
+
+To make a lighter copy of an export (the original is not changed):
+
+```bash
+npx @gltf-transform/cli optimize in.glb out.glb --compress false --instance false --texture-size 256 --simplify true --simplify-ratio 0.05 --simplify-error 0.01
+```
+
+`--compress false` and `--instance false` matter: the iOS AR loader does not support Draco, Meshopt or GPU instancing.
+
+## Checklist
+
+Do every section on **both** the iPhone and the Android phone. Record the device model and OS version with the results.
+
+### 1. Sign in and list
+
+- [ ] Sign in with the test user. The model list shows only that user's models.
+- [ ] Wrong password shows a clear message.
+- [ ] Turn on airplane mode, reopen the app: the list still shows, with an offline notice.
+
+### 2. Download
+
+- [ ] The model's size is shown before downloading.
+- [ ] On mobile data (Wi-Fi off), starting a download asks first.
+- [ ] Progress shows percent, speed and time left.
+- [ ] Pause, wait ten seconds, resume: it continues from where it stopped.
+- [ ] Start a large download, switch to another app for a minute, come back: it has kept going or finished.
+- [ ] Start a large download, turn on airplane mode for 20 seconds, turn it off: the download recovers.
+- [ ] **Android:** a download notification with progress appears. (Allow notifications when asked.)
+- [ ] After completion the model shows "Downloaded" and opens with no connection.
+- [ ] "Remove" frees the space. Settings shows the total and "Clear downloaded models" empties it.
+- [ ] Sign out and sign in as a different user: none of the first user's downloads remain.
+
+### 3. 3D view
+
+- [ ] The small model opens framed in the middle of the screen, lit, with correct colours.
+- [ ] One finger orbits, pinch zooms, two fingers pan.
+- [ ] Rotate the phone to landscape and back: the view survives.
+- [ ] Leave the screen and reopen it five times: no slowdown, no crash (resources are being freed).
+- [ ] Your real export, at whatever size you intend to ship: note the size, whether it opened, and how long it took.
+
+### 4. Camera permission
+
+- [ ] First time opening an AR mode: the system asks for the camera, with the text "The camera is used to show your home models in augmented reality…".
+- [ ] Choose **Don't Allow / Deny**: the app explains why it needs the camera and offers to ask again or open Settings. It does not crash or show a black screen.
+- [ ] **Android:** deny twice ("Don't ask again"): the app offers "Open Settings".
+- [ ] Turn the camera on in Settings and return to the app: AR starts without restarting the app.
+- [ ] The 3D view works the whole time, with or without camera permission.
+
+### 5. AR tabletop
+
+- [ ] Open "AR tabletop". The camera image appears.
+- [ ] The hint asks you to move the phone. Moving it slowly over a table, dots or a grid appear on the surface.
+- [ ] The hint changes to "Tap a table or the floor…".
+- [ ] Tap the surface: after a moment the model appears **on the table**, about 40 cm wide, sitting on the surface rather than floating or sunk into it.
+- [ ] The model is centred on where you tapped, not offset to one side.
+- [ ] The scale label reads something sensible, for example "Scale 1:50" for a 20 m house.
+- [ ] **Walk all the way around the table.** The model stays fixed to the table and you see every side.
+- [ ] Lean in close: detail holds up, the model does not jitter badly.
+- [ ] Pinch: the model grows and shrinks, and the scale label follows.
+- [ ] Twist with two fingers: the model turns about its centre.
+- [ ] "Reset" returns it to the starting size and angle.
+- [ ] "Reposition" removes it; tapping a different spot places it there, at the size you had chosen.
+- [ ] Cover the camera with your hand for five seconds, then uncover: tracking recovers and the model is still where it was.
+- [ ] Press back: the camera stops (the green/orange camera indicator goes out).
+
+### 6. AR life-size
+
+Stand where you have room.
+
+- [ ] Open "AR life-size". Scan the **floor**.
+- [ ] Tap the floor: the model appears at full size. The label reads "Life size 1:1".
+- [ ] **Check the scale with a tape measure.** Pick something of known size in the model (a standard interior door is about 2.0 m tall and 0.8 m wide) and compare it with a real door or a tape. If it is 100 times too large or small, the export's units are wrong (centimetres instead of metres): fix it in the Unreal export settings, and put a note in the model's "Real-world scale note" in the dashboard.
+- [ ] The model's floor sits on the real floor.
+- [ ] **Walk into the model.** Walls and rooms stay in place around you as you move.
+- [ ] Walk 5 m in a straight line and back: note how far the model drifted.
+- [ ] Twist with two fingers: the model turns. Pinch does nothing (life-size is fixed at 1:1).
+- [ ] "Reposition" and "Reset" work as in tabletop mode.
+- [ ] After two minutes of walking: is the phone hot, is the frame rate still acceptable?
+
+### 7. Failure handling
+
+- [ ] Open AR with a model over the AR limit: the app says "Too detailed for AR" and stays open.
+- [ ] Open the 3D view with a model over 600 MB: the app says "Too large to display" and stays open.
+- [ ] Lock the phone during AR and unlock it: the app resumes or recovers; it does not show a frozen image forever.
+- [ ] Take a phone call or open the camera app during AR, then return.
+- [ ] In the dashboard, unassign a model the phone has downloaded; pull to refresh in the app: the model disappears and its file is deleted.
+- [ ] In the dashboard, deactivate the user; do anything in the app: it signs out and says why.
+
+### 8. Devices without AR
+
+- [ ] On a phone or emulator without ARCore/ARKit: the two AR buttons are not shown at all, and "View in 3D" works.
+
+## Known limitations to keep in mind while testing
+
+- **iOS mis-scaling risk.** The AR plugin sets the scale of each top-level object in the model to one fixed value when it loads on iOS. A model whose top-level objects carry their own scale (the real export tested has many) may come out with parts at the wrong size on iPhone only. If the model looks correct in the 3D view but broken in AR on iOS, this is the cause, and the fix is to bake transforms in the export or replace the plugin.
+- **The AR plugin is a small project** with one main maintainer. All AR code that touches it is in one file, `mobile/lib/features/viewer/data/ar_flutter_plugin_viewer_service.dart`, behind the `ArViewerService` interface.
+- **Two copies of the Filament engine** ship on Android (one inside the 3D viewer, one inside the AR plugin). They compile together; whether they coexist at runtime has not been tested.
+- **Android out-of-memory is fatal.** The AR plugin reads the file into the Java heap, which is far smaller than the phone's total memory. An oversized model closes the app; the size limits above exist to prevent that.
+- **Expired download links.** A download paused for longer than the link's lifetime (2 hours) restarts from zero when resumed.
+
+## Reporting results
+
+For anything that fails, note: device and OS version, the model's name and size, which checklist line, what you saw, and a screen recording if possible. For crashes on iOS, the crash log is in Settings → Privacy & Security → Analytics & Improvements → Analytics Data, under the app's name.

@@ -1,6 +1,6 @@
 # PNEHOMES AR — Plan
 
-Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 to 6 are complete: backend foundation, dashboard, mobile API, Flutter foundation, download and 3D viewer.
+Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 to 7 are complete: backend foundation, dashboard, mobile API, Flutter foundation, download and 3D viewer, AR modes. AR has not been run on a physical device.
 Versions below were checked against official sources on 2026-11-29, not taken from memory.
 
 ## 1. Open decisions (yours)
@@ -293,3 +293,23 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - Demo GLBs now include normals; without them every viewer renders unlit faces black.
 - Known gap: if a paused download outlives its signed link (2 hours by default), resuming fails with "link expired" and the download starts again from zero instead of continuing with a fresh link.
 - Not verified: Android at runtime (compile only), background and killed-app download behaviour on either platform, download notifications, pause and resume against a real slow network, models larger than 40 MB on the Simulator, any physical device.
+
+### Phase 7 — AR tabletop and life-size (done, untested on devices)
+
+- Build spike passed: `ar_flutter_plugin_plus` 1.1.3 compiles on iOS and Android next to the 3D viewer, so the fallback (a custom native plugin) was not needed. Three build fixes were required: `connectivity_plus` pinned to 7.3.1 (a dependency clash through the plugin's location package), Gradle's JDK resolver added (the plugin pins Java 17), and the plugin installs through CocoaPods because it has no Swift Package Manager support.
+- `ArViewerService` and `ArSession` (`features/viewer/domain/ar_viewer_service.dart`) are the only AR types screens use. The plugin is imported in one file.
+- AR availability is asked natively (`ARWorldTrackingConfiguration.isSupported`, `ArCoreApk.checkAvailability`). Without AR the two AR buttons are not shown.
+- A GLB inspector reads only the file's JSON chunk to get real-world bounds, triangle and texture counts. It drives tabletop scale (model shown about 40 cm wide), centring on the tapped point, the "1:N" label, 3D-view framing and the AR complexity limit.
+- Pinch and twist are handled in Flutter, not by the plugin, so both platforms behave the same. Life-size locks scale at 1:1.
+- The plugin's default model shrink (0.4 on iOS, 0.33 on Android) is overridden to 1.0.
+- `ModelLimits` refuses models the device would crash on. See `docs/TESTING.md` for the measurements behind the numbers.
+- Camera permission covers granted, denied, permanently denied and return-from-Settings. The plugin's unused location permission is removed from the Android manifest.
+
+**Real-model test** (`Lvl_FirstPerson.glb`, Unreal Engine 5.8, 1.08 GB, about 11 million triangles, 950 textures):
+
+- Upload, processing, download with pause and resume: all correct, checksums identical end to end.
+- 3D view: the engine aborted and the app was killed. This is not catchable, which is why the hard limits exist.
+- A copy reduced to 145 MB with glTF Transform opened and rendered correctly in the 3D view on the Simulator.
+- This makes decision D1 concrete: exports of this size need a lighter version to be viewable on phones at all. Options are to optimise before upload (works today, command in `docs/TESTING.md`), or to add server-side optimisation or a second "AR/phone variant" slot per model (not built).
+
+Not verified: everything in AR on a real device, on either platform. See the checklist in `docs/TESTING.md`.

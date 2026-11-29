@@ -72,5 +72,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera is used to show your home models in augmented reality, in the room around you. Nothing is recorded or sent anywhere.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PNEHOMES AR does not use your location. This text exists because an included library can request it.</string>
 </dict>
 </plist>

@@ -7,6 +7,7 @@ import 'package:pnehomesar/features/auth/presentation/sign_in_screen.dart';
 import 'package:pnehomesar/features/models/presentation/model_detail_screen.dart';
 import 'package:pnehomesar/features/models/presentation/models_screen.dart';
 import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
+import 'package:pnehomesar/features/viewer/presentation/ar_screen.dart';
 import 'package:pnehomesar/features/viewer/presentation/viewer_screen.dart';
 
 abstract final class AppRoutes {
@@ -18,6 +19,9 @@ abstract final class AppRoutes {
   static String model(int id) => '/models/$id';
 
   static String viewer(int id) => '/models/$id/view';
+
+  static String ar(int id, {required bool lifeSize}) =>
+      '/models/$id/ar/${lifeSize ? 'life-size' : 'tabletop'}';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -73,6 +77,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                   : ModelDetailScreen(modelId: id);
             },
             routes: [
+              GoRoute(
+                path: 'ar/:mode',
+                builder: (_, state) => ArScreen(
+                  modelId: int.parse(state.pathParameters['id']!),
+                  mode: state.pathParameters['mode'] == 'life-size'
+                      ? ArMode.lifeSize
+                      : ArMode.tabletop,
+                  title: state.extra as String?,
+                ),
+              ),
               GoRoute(
                 path: 'view',
                 builder: (_, state) => ViewerScreen(
