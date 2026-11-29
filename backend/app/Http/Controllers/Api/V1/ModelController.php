@@ -61,8 +61,9 @@ class ModelController extends Controller
                 ]),
                 'expires_at' => $expiresAt->toIso8601String(),
                 'filename' => $model->original_filename ?? 'model.glb',
-                'size' => $model->file_size,
-                'checksum_sha256' => $model->checksum_sha256,
+                // The phone-sized copy when there is one, otherwise the original.
+                'size' => $model->deliverySize(),
+                'checksum_sha256' => $model->deliveryChecksum(),
                 'content_type' => ModelFileStore::GLB_MIME,
             ],
         ]);

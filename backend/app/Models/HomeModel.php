@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\HomeModelStatus;
+use App\Enums\OptimizationStatus;
 use Database\Factories\HomeModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $original_filename
  * @property int|null $file_size
  * @property string|null $checksum_sha256
+ * @property OptimizationStatus|null $optimization_status
+ * @property string|null $optimization_error
+ * @property string|null $optimized_path
+ * @property int|null $optimized_size
+ * @property string|null $optimized_checksum_sha256
  * @property string|null $thumbnail_path
  * @property int|null $bedrooms
  * @property string|null $area_sqm
@@ -58,6 +64,8 @@ class HomeModel extends Model
         return [
             'status' => HomeModelStatus::class,
             'file_size' => 'integer',
+            'optimization_status' => OptimizationStatus::class,
+            'optimized_size' => 'integer',
             'bedrooms' => 'integer',
             'area_sqm' => 'decimal:2',
             'published_at' => 'datetime',
@@ -103,13 +111,39 @@ class HomeModel extends Model
         return $this->file_path !== null;
     }
 
+    public function hasOptimizedFile(): bool
+    {
+        return $this->optimization_status === OptimizationStatus::Done && $this->optimized_path !== null;
+    }
+
     /**
-     * Whether the file is large enough that phones may fail to show it in AR.
+     * The file phones download and the dashboard previews: the optimised
+     * copy when there is one, otherwise the original.
+     */
+    public function deliveryPath(): ?string
+    {
+        return $this->hasOptimizedFile() ? $this->optimized_path : $this->file_path;
+    }
+
+    public function deliverySize(): ?int
+    {
+        return $this->hasOptimizedFile() ? $this->optimized_size : $this->file_size;
+    }
+
+    public function deliveryChecksum(): ?string
+    {
+        return $this->hasOptimizedFile() ? $this->optimized_checksum_sha256 : $this->checksum_sha256;
+    }
+
+    /**
+     * Whether the file phones receive is large enough that they may fail to
+     * show it in AR.
      */
     public function isLargeForAr(): bool
     {
-        return $this->file_size !== null
-            && $this->file_size > config('uploads.large_model_warning_size');
+        $size = $this->deliverySize();
+
+        return $size !== null && $size > config('uploads.large_model_warning_size');
     }
 
     /**

@@ -25,6 +25,8 @@ export type UploadState = {
     bytesPerSecond: number | null;
     secondsLeft: number | null;
     retrying: boolean;
+    /** Assembled and verified; the phone-sized copy is being made. */
+    optimizing: boolean;
     error: string | null;
     modelId: number | null;
 };
@@ -39,6 +41,7 @@ export const initialUploadState: UploadState = {
     bytesPerSecond: null,
     secondsLeft: null,
     retrying: false,
+    optimizing: false,
     error: null,
     modelId: null,
 };
@@ -619,10 +622,22 @@ export class GlbUploader {
                 if (response.ok) {
                     const current = (await response.json()) as UploadSession;
 
-                    if (current.status === 'completed') {
+                    // The file is assembled and verified; the model stays in
+                    // "processing" while its phone-sized copy is made.
+                    if (
+                        current.status === 'completed' &&
+                        current.model_status !== 'processing'
+                    ) {
                         this.set({ phase: 'done' });
 
                         return;
+                    }
+
+                    if (
+                        current.status === 'completed' &&
+                        !this.state.optimizing
+                    ) {
+                        this.set({ optimizing: true });
                     }
 
                     if (

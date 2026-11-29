@@ -38,14 +38,14 @@ class ModelFileController extends Controller
         abort_unless($model->hasFile(), 404);
 
         $response = $files->response(
-            (string) $model->file_path,
+            (string) $model->deliveryPath(),
             $model->original_filename ?? 'model.glb',
             ModelFileStore::GLB_MIME,
             download: true,
         );
 
         // The checksum lets a client detect that the file changed mid-resume.
-        $response->headers->set('ETag', '"'.$model->checksum_sha256.'"');
+        $response->headers->set('ETag', '"'.$model->deliveryChecksum().'"');
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;

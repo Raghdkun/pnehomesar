@@ -10,19 +10,18 @@ abstract final class Env {
 
   static bool get isProduction => name == 'prod';
 
-  /// Fails fast at startup instead of producing confusing network errors.
-  static void validate() {
+  /// What is wrong with this build's configuration, or null when it is
+  /// usable. Checked once at startup.
+  static String? problem() {
     if (apiBaseUrl.isEmpty) {
-      throw StateError(
-        'API_BASE_URL is not set. Run with '
-        '--dart-define-from-file=env/dev.json (or staging/prod).',
-      );
+      return 'API_BASE_URL is not set. Run with '
+          '--dart-define-from-file=env/dev.json (or staging/prod).';
     }
 
-    final uri = Uri.parse(apiBaseUrl);
-
-    if (name != 'dev' && uri.scheme != 'https') {
-      throw StateError('The $name API base URL must use HTTPS: $apiBaseUrl');
+    if (name != 'dev' && Uri.parse(apiBaseUrl).scheme != 'https') {
+      return 'The $name API base URL must use HTTPS: $apiBaseUrl';
     }
+
+    return null;
   }
 }

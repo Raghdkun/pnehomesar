@@ -31,6 +31,12 @@ class HomeModelData extends JsonResource
             'file_size' => $this->file_size,
             'checksum_sha256' => $this->checksum_sha256,
             'is_large_for_ar' => $this->isLargeForAr(),
+            'optimization_status' => $this->optimization_status?->value,
+            'optimization_error' => $this->optimization_error,
+            'optimized_size' => $this->hasOptimizedFile() ? $this->optimized_size : null,
+            // What phones download: the optimised copy when there is one.
+            'delivery_size' => $this->deliverySize(),
+            'delivery_checksum_sha256' => $this->deliveryChecksum(),
             'thumbnail_url' => $this->thumbnail_path !== null
                 ? route('models.thumbnail.show', ['model' => $this->id, 'v' => substr(md5($this->thumbnail_path), 0, 8)])
                 : null,

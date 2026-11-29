@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\HomeModels\HomeModelController;
 use App\Http\Controllers\HomeModels\HomeModelFileController;
+use App\Http\Controllers\HomeModels\HomeModelOptimizationController;
 use App\Http\Controllers\HomeModels\HomeModelPublicationController;
 use App\Http\Controllers\HomeModels\HomeModelThumbnailController;
 use App\Http\Controllers\HomeModels\HomeModelUsersController;
@@ -34,6 +35,7 @@ Route::middleware(['auth', 'verified', 'admin'])->group(function () {
     Route::post('models/{model}/thumbnail', [HomeModelThumbnailController::class, 'store'])->name('models.thumbnail.store');
     Route::delete('models/{model}/thumbnail', [HomeModelThumbnailController::class, 'destroy'])->name('models.thumbnail.destroy');
     Route::get('models/{model}/file', HomeModelFileController::class)->name('models.file');
+    Route::post('models/{model}/optimization', HomeModelOptimizationController::class)->name('models.optimize');
     Route::put('models/{model}/users', HomeModelUsersController::class)->name('models.users');
 
     // Chunked GLB upload. Each call is authorised again: admin and session owner.

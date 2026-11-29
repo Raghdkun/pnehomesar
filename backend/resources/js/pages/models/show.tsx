@@ -1,5 +1,5 @@
 import { Form, Head, router } from '@inertiajs/react';
-import { ImageOff, TriangleAlert } from 'lucide-react';
+import { CircleCheck, ImageOff, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AssignmentPicker } from '@/components/assignment-picker';
 import { GlbUploadPanel } from '@/components/glb-upload-panel';
@@ -31,6 +31,7 @@ import { formatBytes, formatDate } from '@/lib/format';
 import {
     destroy,
     index,
+    optimize,
     publish,
     show,
     unpublish,
@@ -76,7 +77,9 @@ export default function ModelsShow({
         activeUpload?.status === 'uploading',
     );
     const processing =
-        model.status === 'processing' || activeUpload?.status === 'assembling';
+        model.status === 'processing' ||
+        model.optimization_status === 'pending' ||
+        activeUpload?.status === 'assembling';
 
     // While the queue works on the file, refresh until it is done.
     useEffect(() => {
@@ -144,9 +147,19 @@ export default function ModelsShow({
                         <AlertDescription>
                             {activeUpload?.status === 'uploading'
                                 ? 'The upload has not finished. Choose the same file below to continue it.'
-                                : 'The file is being joined, verified and checksummed on the server. This page updates by itself.'}
+                                : model.optimization_status === 'pending'
+                                  ? 'The file is verified. A lighter copy for phones is being made. This page updates by itself.'
+                                  : 'The file is being joined, verified and checksummed on the server. This page updates by itself.'}
                         </AlertDescription>
                     </Alert>
+                )}
+
+                {model.has_file && model.status !== 'processing' && (
+                    <OptimizationNotice
+                        model={model}
+                        busy={busy}
+                        onRerun={() => act('post', optimize.url(model.id))}
+                    />
                 )}
 
                 {model.status === 'failed' && (
@@ -178,8 +191,8 @@ export default function ModelsShow({
                         <TriangleAlert aria-hidden />
                         <AlertTitle>Large model</AlertTitle>
                         <AlertDescription>
-                            At {formatBytes(model.file_size)} this model is over
-                            the{' '}
+                            At {formatBytes(model.delivery_size)} the file
+                            phones download is over the{' '}
                             {formatBytes(uploadConfig.largeModelWarningSize)}{' '}
                             guideline. The upload succeeded and the file can be
                             downloaded, but many phones run out of memory
@@ -195,13 +208,18 @@ export default function ModelsShow({
                             3D preview
                         </h2>
                         <ModelPreview
-                            key={model.checksum_sha256}
+                            key={model.delivery_checksum_sha256}
                             src={fileUrl}
                             name={model.name}
-                            fileSize={model.file_size}
+                            fileSize={model.delivery_size}
                         />
+                        <p className="text-sm text-muted-foreground">
+                            {model.optimized_size
+                                ? 'This is the phone-sized copy, exactly what the app shows.'
+                                : 'This is the uploaded file, which is also what the app downloads.'}
+                        </p>
                         <p className="text-xs break-all text-muted-foreground">
-                            SHA-256 {model.checksum_sha256}
+                            SHA-256 of the original {model.checksum_sha256}
                         </p>
                     </section>
                 )}
@@ -521,6 +539,79 @@ export default function ModelsShow({
             </div>
         </>
     );
+}
+
+function OptimizationNotice({
+    model,
+    busy,
+    onRerun,
+}: {
+    model: HomeModel;
+    busy: boolean;
+    onRerun: () => void;
+}) {
+    const rerun = (
+        <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            disabled={busy}
+            onClick={onRerun}
+        >
+            Optimise again
+        </Button>
+    );
+
+    if (model.optimization_status === 'pending') {
+        return (
+            <Alert>
+                <Spinner />
+                <AlertTitle>Making a lighter copy for phones</AlertTitle>
+                <AlertDescription>
+                    Until it is ready, the app keeps receiving the current file.
+                    This page updates by itself.
+                </AlertDescription>
+            </Alert>
+        );
+    }
+
+    if (model.optimization_status === 'done' && model.optimized_size) {
+        const saved = model.file_size
+            ? Math.round((1 - model.optimized_size / model.file_size) * 100)
+            : 0;
+
+        return (
+            <Alert>
+                <CircleCheck aria-hidden />
+                <AlertTitle>Optimised for phones</AlertTitle>
+                <AlertDescription>
+                    The app downloads a {formatBytes(model.optimized_size)}{' '}
+                    copy, {saved}% smaller than the{' '}
+                    {formatBytes(model.file_size)} original, with simplified
+                    geometry and smaller textures. The original is kept. Check
+                    the preview below: fine detail may be lost.
+                    <div>{rerun}</div>
+                </AlertDescription>
+            </Alert>
+        );
+    }
+
+    if (model.optimization_status === 'failed') {
+        return (
+            <Alert variant="destructive">
+                <TriangleAlert aria-hidden />
+                <AlertTitle>Optimisation failed</AlertTitle>
+                <AlertDescription>
+                    {model.optimization_error} The app will receive the original{' '}
+                    {formatBytes(model.file_size)} file, which may be too large
+                    for phones.
+                    <div>{rerun}</div>
+                </AlertDescription>
+            </Alert>
+        );
+    }
+
+    return null;
 }
 
 ModelsShow.layout = {

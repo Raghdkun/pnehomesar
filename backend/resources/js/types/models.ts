@@ -11,6 +11,11 @@ export type HomeModel = {
     file_size: number | null;
     checksum_sha256: string | null;
     is_large_for_ar: boolean;
+    optimization_status: 'pending' | 'done' | 'skipped' | 'failed' | null;
+    optimization_error: string | null;
+    optimized_size: number | null;
+    delivery_size: number | null;
+    delivery_checksum_sha256: string | null;
     thumbnail_url: string | null;
     bedrooms: number | null;
     area_sqm: string | null;
@@ -52,6 +57,7 @@ export type UploadConfig = {
     parallelChunks: number;
     maxRetries: number;
     largeModelWarningSize: number;
+    optimizerMinSize: number;
 };
 
 export type UploadSessionStatus =

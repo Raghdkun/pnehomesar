@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\HomeModelStatus;
+use App\Enums\OptimizationStatus;
 use App\Enums\UploadSessionStatus;
 use App\Exceptions\InvalidGlbException;
 use App\Models\UploadSession;
@@ -84,21 +85,32 @@ class AssembleUpload implements ShouldBeUnique, ShouldQueue
         $previousPath = $model->file_path;
         $newPath = $files->storeGlb($model, $assembled);
 
+        $previousOptimized = $model->optimized_path;
+
         DB::transaction(function () use ($session, $model, $newPath, $checksum): void {
-            // A new or replaced file always lands as a draft, so an admin
-            // checks the preview before it reaches anyone's phone.
+            // The model stays in "processing" while a phone-sized copy is
+            // made. It then lands as a draft, so an admin checks the preview
+            // before it reaches anyone's phone.
             $model->forceFill([
                 'file_path' => $newPath,
                 'original_filename' => $session->filename,
                 'file_size' => $session->total_size,
                 'checksum_sha256' => $checksum,
-                'status' => HomeModelStatus::Draft,
+                'status' => HomeModelStatus::Processing,
                 'failure_reason' => null,
                 'published_at' => null,
+                'optimization_status' => OptimizationStatus::Pending,
+                'optimization_error' => null,
+                'optimized_path' => null,
+                'optimized_size' => null,
+                'optimized_checksum_sha256' => null,
             ])->save();
 
             $session->update(['status' => UploadSessionStatus::Completed]);
         });
+
+        $files->delete($previousOptimized);
+        OptimizeModel::dispatch($model->id, $checksum);
 
         $files->delete($previousPath);
         $this->chunks()->deleteDirectory($session->chunkDirectory());

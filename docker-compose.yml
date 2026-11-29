@@ -8,7 +8,9 @@
 name: pnehomesar-dev
 
 x-backend: &backend
-    image: serversideup/php:8.5-cli
+    build:
+        context: ./backend/docker/dev
+    image: pnehomesar-dev-backend
     working_dir: /var/www/html
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
     profiles: [app]
@@ -19,6 +21,8 @@ x-backend: &backend
         DB_PORT: 5432
         REDIS_HOST: redis
         REDIS_PORT: 6379
+        # Installed globally in the dev image; the host uses node_modules/.bin.
+        OPTIMIZER_BINARY: gltf-transform
     depends_on:
         postgres:
             condition: service_healthy

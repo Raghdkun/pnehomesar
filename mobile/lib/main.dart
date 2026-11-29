@@ -8,7 +8,15 @@ import 'package:pnehomesar/core/config/env.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  Env.validate();
+
+  // A build made without an environment file has no API address. Say so on
+  // screen: a blank white window tells nobody what went wrong.
+  final problem = Env.problem();
+
+  if (problem != null) {
+    runApp(_MisconfiguredApp(message: problem));
+    return;
+  }
 
   // Nothing unhandled should ever reach the user as a red screen or a
   // silent crash. Failures the app expects are handled where they happen;
@@ -39,5 +47,29 @@ void main() {
     // Failed loads show an error with a Try again button; they are not
     // retried silently in the background.
     ProviderScope(retry: (_, _) => null, child: const PneHomesApp()),
+  );
+}
+
+class _MisconfiguredApp extends StatelessWidget {
+  const _MisconfiguredApp({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'This build is not configured.\n\n$message',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }

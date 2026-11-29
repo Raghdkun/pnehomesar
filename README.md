@@ -49,6 +49,10 @@ composer dev
 
 The databases listen on `127.0.0.1:5433` (PostgreSQL) and `127.0.0.1:6380` (Redis), which is what `.env.example` points at.
 
+## Model optimisation
+
+Uploads over 20 MB get a lighter copy for phones, made by the queue with [glTF Transform](https://gltf-transform.dev). The dev `queue` container includes Node.js and the tool. If you run the queue on your own machine instead, `npm install` in `backend/` provides it. Set `OPTIMIZER_ENABLED=false` in `backend/.env` to turn it off. Settings are in `backend/config/optimizer.php`.
+
 ## Checks
 
 From `backend/`, with the `postgres` container running (tests use the `pnehomes_test` database):

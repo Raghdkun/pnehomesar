@@ -68,6 +68,34 @@ class ModelFileStore
         return $path;
     }
 
+    /**
+     * A path on this machine for a stored file, for tools that need a real
+     * file. On a local disk that is the file itself; on remote storage it is
+     * a temporary copy, removed by cleanup().
+     */
+    public function localPath(string $path): LocalModelFile
+    {
+        $disk = $this->disk();
+
+        if ($disk instanceof LocalFilesystemAdapter) {
+            return new LocalModelFile($disk->path($path), temporary: false);
+        }
+
+        $copy = tempnam(sys_get_temp_dir(), 'glb-');
+        $source = $disk->readStream($path);
+        $target = fopen((string) $copy, 'wb');
+
+        if ($copy === false || ! is_resource($source) || $target === false) {
+            throw new \RuntimeException('The stored file could not be read.');
+        }
+
+        stream_copy_to_stream($source, $target);
+        fclose($source);
+        fclose($target);
+
+        return new LocalModelFile($copy, temporary: true);
+    }
+
     public function storeThumbnail(HomeModel $model, UploadedFile $file): string
     {
         $path = $model->id.'/thumb-'.Str::uuid().'.'.$file->extension();
@@ -93,11 +121,13 @@ class ModelFileStore
     }
 
     /**
-     * Total bytes of stored GLB files, from the database rather than a disk scan.
+     * Total bytes of stored GLB files (originals and optimised copies), from
+     * the database rather than a disk scan.
      */
     public function storageUsed(): int
     {
-        return (int) HomeModel::query()->sum('file_size');
+        return (int) HomeModel::query()->sum('file_size')
+            + (int) HomeModel::query()->sum('optimized_size');
     }
 
     /**

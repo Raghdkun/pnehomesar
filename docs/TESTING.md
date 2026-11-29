@@ -4,7 +4,7 @@
 
 | Suite | Command (from) | Covers |
 |---|---|---|
-| Backend | `composer test` (`backend/`) | Pint, Larastan, 227 Pest tests: auth, roles, chunked upload, resume, queue assembly, assignments, API access rules, signed downloads |
+| Backend | `composer test` (`backend/`) | Pint, Larastan, 247 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads |
 | Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
 | Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 138 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
 | Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
@@ -48,9 +48,9 @@ Tested with a real Unreal Engine 5.8 export (`Lvl_FirstPerson.glb`: 1.08 GB, abo
 | 3D view, iOS Simulator | **The app was killed** (native abort at 2.6 GB of memory). Not catchable |
 | AR | Not attempted: it would fail the same way |
 
-The same model reduced with [glTF Transform](https://gltf-transform.dev) to 145 MB (1.75 million triangles, textures capped at 256 px) opened in the 3D view on the Simulator using about 950 MB of memory.
+Because of this, **the server now makes a phone-sized copy of every upload over 20 MB** (glTF Transform, run by the queue). For this export: 69 seconds, 145 MB, 1.75 million triangles, textures capped at 256 px. The app downloads that copy; the original is kept. The copy opened in the 3D view on the Simulator using 600 to 950 MB of memory and rendered correctly.
 
-So the app now refuses, with an explanation, instead of crashing:
+The app still refuses, with an explanation, anything that would crash it:
 
 | Limit | Value | Where |
 |---|---|---|
@@ -58,15 +58,13 @@ So the app now refuses, with an explanation, instead of crashing:
 | 3D view refuses | over 600 MB | `ModelLimits.viewerMaxBytes` |
 | AR refuses | over 200 MB, or over 2 million triangles | `ModelLimits.arMaxBytes`, `arMaxTriangles` |
 
-These numbers are conservative guesses from one model on a simulator. **Part of device testing is finding the real limits for your phones**, then adjusting `mobile/lib/features/viewer/domain/model_limits.dart`.
+These limits apply to the file the phone receives, which is normally the optimised copy. They are conservative guesses from one model on a simulator. **Part of device testing is finding the real limits for your phones**, then adjusting `mobile/lib/features/viewer/domain/model_limits.dart` and, for quality against size, `backend/config/optimizer.php` (`OPTIMIZER_TEXTURE_SIZE`, `OPTIMIZER_SIMPLIFY_RATIO`, `OPTIMIZER_SIMPLIFY_ERROR`). After changing those, use "Optimise again" on a model in the dashboard.
 
-To make a lighter copy of an export (the original is not changed):
+Things to judge on a real phone for each optimised model:
 
-```bash
-npx @gltf-transform/cli optimize in.glb out.glb --compress false --instance false --texture-size 256 --simplify true --simplify-ratio 0.05 --simplify-error 0.01
-```
-
-`--compress false` and `--instance false` matter: the iOS AR loader does not support Draco, Meshopt or GPU instancing.
+- [ ] Is 256 px texture detail acceptable up close in life-size AR? If not, try 512 and watch memory.
+- [ ] Are thin or small parts (railings, window frames, furniture) still intact after simplification?
+- [ ] Does the phone stay responsive, and how long does the model take to appear?
 
 ## Checklist
 
@@ -140,6 +138,7 @@ Stand where you have room.
 
 ### 7. Failure handling
 
+- [ ] Upload a large export in the dashboard: it shows "Optimising for phones", then "Optimised for phones" with both sizes. The app lists the smaller size.
 - [ ] Open AR with a model over the AR limit: the app says "Too detailed for AR" and stays open.
 - [ ] Open the 3D view with a model over 600 MB: the app says "Too large to display" and stays open.
 - [ ] Lock the phone during AR and unlock it: the app resumes or recovers; it does not show a frozen image forever.

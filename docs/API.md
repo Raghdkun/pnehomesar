@@ -137,8 +137,8 @@ Ordered by name. `200 OK`
 
 | Field | Notes |
 |---|---|
-| `file_size` | Bytes. Show it before download and compare with free storage |
-| `checksum_sha256` | Lowercase hex of the GLB. Re-download only when it differs from the cached copy's |
+| `file_size` | Bytes of the file the app will download. For large uploads this is the server's phone-sized copy, not the original export. Show it before download and compare with free storage |
+| `checksum_sha256` | Lowercase hex of that same file. Re-download only when it differs from the cached copy's. It changes when an admin replaces the file or the server re-optimises it |
 | `is_large_for_ar` | `true` above the server's threshold (150 MB by default). Warn before opening AR |
 | `thumbnail_url` | `null` when there is none. Needs the bearer token. The `v` query value changes when the image changes, so the URL is safe as a cache key |
 | `bedrooms`, `area_sqm`, `scale_note`, `description` | Optional, may be `null` |

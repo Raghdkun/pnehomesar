@@ -120,6 +120,7 @@ class HomeModelController extends Controller
             'parallelChunks' => (int) config('uploads.parallel_chunks'),
             'maxRetries' => (int) config('uploads.max_retries'),
             'largeModelWarningSize' => (int) config('uploads.large_model_warning_size'),
+            'optimizerMinSize' => config('optimizer.enabled') ? (int) config('optimizer.min_size') : PHP_INT_MAX,
         ];
     }
 }

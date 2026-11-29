@@ -359,7 +359,9 @@ it('replaces the file of an existing model and keeps the old one until processin
 
     $model->refresh();
 
-    expect($model->status)->toBe(HomeModelStatus::Draft)
+    // Verified and swapped in; it becomes a draft once the phone-sized copy
+    // has been made (the optimiser job is queued and faked here).
+    expect($model->status)->toBe(HomeModelStatus::Processing)
         ->and($model->checksum_sha256)->toBe(hash('sha256', $this->glb))
         ->and(Storage::disk('models')->exists($oldPath))->toBeFalse()
         ->and(Storage::disk('models')->get($model->file_path))->toBe($this->glb)

@@ -26,9 +26,11 @@ class HomeModelResource extends JsonResource
             'bedrooms' => $this->bedrooms,
             'area_sqm' => $this->area_sqm !== null ? (float) $this->area_sqm : null,
             'scale_note' => $this->scale_note,
-            'file_size' => $this->file_size,
-            // The app re-downloads only when this changes.
-            'checksum_sha256' => $this->checksum_sha256,
+            // Size and checksum of the file the app will download: the
+            // phone-sized copy when there is one. The app re-downloads only
+            // when the checksum changes.
+            'file_size' => $this->deliverySize(),
+            'checksum_sha256' => $this->deliveryChecksum(),
             'is_large_for_ar' => $this->isLargeForAr(),
             // Bearer-authenticated. The version changes when the image does.
             'thumbnail_url' => $this->thumbnail_path !== null

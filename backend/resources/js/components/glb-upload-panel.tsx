@@ -147,6 +147,7 @@ export function GlbUploadPanel({
 }
 
 const PHASE_LABEL: Record<string, string> = {
+    optimizing: 'Optimising for phones',
     hashing: 'Checking file',
     uploading: 'Uploading',
     paused: 'Paused',
@@ -201,7 +202,13 @@ function Progress({
                             className="size-4 text-emerald-600"
                         />
                     )}
-                    {PHASE_LABEL[state.phase]}
+                    {
+                        PHASE_LABEL[
+                            state.phase === 'processing' && state.optimizing
+                                ? 'optimizing'
+                                : state.phase
+                        ]
+                    }
                 </p>
             </div>
 
@@ -300,10 +307,9 @@ function Progress({
 
             {state.phase === 'processing' && (
                 <p className="text-sm text-muted-foreground">
-                    The file is on the server. It is now being joined, verified
-                    and checksummed. For very large files this can take a few
-                    minutes. You can leave this page; the model list shows the
-                    result.
+                    {state.optimizing
+                        ? 'The file is verified. A lighter copy for phones is now being made: fewer triangles and smaller textures. Your original is kept. For large files this can take a few minutes. You can leave this page; the model list shows the result.'
+                        : 'The file is on the server. It is now being joined, verified and checksummed. You can leave this page; the model list shows the result.'}
                 </p>
             )}
 
@@ -319,11 +325,9 @@ function Progress({
                     <TriangleAlert aria-hidden />
                     <AlertTitle>Large model</AlertTitle>
                     <AlertDescription>
-                        This file is over{' '}
-                        {formatBytes(config.largeModelWarningSize)}. It will
-                        upload and can be downloaded, but many phones run out of
-                        memory showing models this large in AR. Consider
-                        exporting a lighter version for AR.
+                        {state.fileSize > config.optimizerMinSize
+                            ? 'Phones cannot display a file this size as it is. After the upload the server makes a lighter copy for the app automatically. Check its preview before publishing.'
+                            : `This file is over ${formatBytes(config.largeModelWarningSize)}. It will upload and can be downloaded, but many phones run out of memory showing models this large in AR.`}
                     </AlertDescription>
                 </Alert>
             )}

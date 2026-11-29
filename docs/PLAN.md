@@ -9,7 +9,7 @@ All five were approved at their defaults.
 
 | # | Decision | Default | Why it is yours |
 |---|---|---|---|
-| D1 | **Large models in AR.** No maintained Flutter AR plugin can load a multi-hundred-MB GLB: the best one reads the whole file into memory on both platforms. Options: (a) one GLB per model, with a dashboard warning above a size threshold; (b) add an optional second "AR-optimised" GLB per model that the app uses for AR while the full file is used for the 3D view. | (a), threshold 150 MB, configurable | (b) changes the data model, the upload UI and your Unreal export workflow |
+| D1 (resolved: server-side optimisation, see Phase 7b) | **Large models in AR.** No maintained Flutter AR plugin can load a multi-hundred-MB GLB: the best one reads the whole file into memory on both platforms. Options: (a) one GLB per model, with a dashboard warning above a size threshold; (b) add an optional second "AR-optimised" GLB per model that the app uses for AR while the full file is used for the 3D view. | (a), threshold 150 MB, configurable | (b) changes the data model, the upload UI and your Unreal export workflow |
 | D2 | **Flutter SDK.** Installed here: 3.47.7. Current stable: 3.50.1. All chosen packages work on 3.47. | Stay on 3.47.7; document 3.50 as tested-not | `flutter upgrade` changes your machine |
 | D3 | **PostgreSQL major.** 19.0 went GA about two weeks ago; 18.7 is the mature line. | `postgres:18` | You asked for "latest stable"; 19 is a `.0` |
 | D4 | **Admin 2FA.** The starter kit ships TOTP two-factor, registration, email verification and passkey dependencies. Registration will be removed (admins create users). | Keep 2FA available for admins, remove registration, leave passkeys off | Security posture |
@@ -313,3 +313,16 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - This makes decision D1 concrete: exports of this size need a lighter version to be viewable on phones at all. Options are to optimise before upload (works today, command in `docs/TESTING.md`), or to add server-side optimisation or a second "AR/phone variant" slot per model (not built).
 
 Not verified: everything in AR on a real device, on either platform. See the checklist in `docs/TESTING.md`.
+
+### Phase 7b — server-side optimisation (done)
+
+Decision D1 was settled after the real-model test: the server makes a phone-sized copy of every large upload.
+
+- After an upload is assembled and verified, `OptimizeModel` (queue) runs the glTF Transform CLI 4.5 on it. The model stays in `processing` until that finishes, then becomes a draft.
+- The original is always kept. The app and the dashboard preview receive the optimised copy; `?original=1` on the dashboard file route serves the original.
+- The mobile API did not change shape: `file_size` and `checksum_sha256` now describe the file the app will download. Existing downloads of an original show "Update available".
+- Settings are in `config/optimizer.php` (texture size 256 px, simplify ratio 0.05, error 0.01, skip files of 20 MB or less). Draco, Meshopt and GPU instancing are off because the iOS AR loader cannot read them.
+- If optimisation fails or the result is not smaller, the model still becomes a draft and phones get the original; the dashboard says so and offers "Optimise again".
+- Measured on the real 1.08 GB export in the dev queue container: 69 seconds, output 145 MB (87% smaller), container memory peaked near 5.8 GB.
+- **For Phase 9:** the production image needs Node.js and `@gltf-transform/cli`, and the queue container needs a memory limit of about 8 GB for 1 GB uploads. A 2 GB upload will need more; this has not been measured.
+- Not verified: optimisation quality on a real phone, uploads larger than 1.08 GB, and the look of the result in the dashboard preview, which appeared overexposed for this model while the app's viewer showed it correctly.

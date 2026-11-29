@@ -126,7 +126,11 @@ export default function ModelsIndex({
                                     ) : (
                                         <p className="text-sm text-muted-foreground tabular-nums">
                                             {model.has_file
-                                                ? formatBytes(model.file_size)
+                                                ? model.optimized_size
+                                                    ? `${formatBytes(model.optimized_size)} for phones`
+                                                    : formatBytes(
+                                                          model.file_size,
+                                                      )
                                                 : 'Waiting for file'}
                                             {' · '}
                                             {model.users_count ?? 0} assigned
