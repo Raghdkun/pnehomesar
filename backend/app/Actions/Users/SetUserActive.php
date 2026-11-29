@@ -9,8 +9,8 @@ class SetUserActive
 {
     /**
      * Activate or deactivate an account. Deactivation takes effect at once:
-     * web sessions are dropped here, and every dashboard and API request
-     * re-checks is_active anyway.
+     * API tokens and web sessions are dropped here, and every dashboard and
+     * API request re-checks is_active anyway.
      */
     public function handle(User $user, bool $active): void
     {
@@ -23,6 +23,9 @@ class SetUserActive
 
     public function revokeAccess(User $user): void
     {
+        // Signs the mobile app out on every device.
+        $user->tokens()->delete();
+
         if (config('session.driver') === 'database') {
             DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
         }

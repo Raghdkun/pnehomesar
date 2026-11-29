@@ -1,6 +1,6 @@
 # PNEHOMES AR — Plan
 
-Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 (backend foundation) and 3 (dashboard) are complete.
+Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 (backend foundation), 3 (dashboard) and 4 (mobile API) are complete.
 Versions below were checked against official sources on 2026-11-29, not taken from memory.
 
 ## 1. Open decisions (yours)
@@ -262,3 +262,11 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - Client checksum: `hash-wasm` 4.13 in a Web Worker.
 - Skipped: the `impeccable` design skill's interview workflow (it requires a product interview and a confirmed brief before any code). Its design rules were applied. Playwright-based e2e test files are deferred to Phase 8; the flows were driven by hand through the Playwright MCP instead.
 - To carry forward: the starter kit's "delete my account" setting still exists and would let the only admin delete themselves (Phase 8). Sessions live in Redis, so deactivating a user cannot delete their web session rows; the per-request admin check covers the dashboard, and Phase 4 must revoke API tokens on deactivation.
+
+### Phase 4 — mobile API (done)
+
+- Contract is in `docs/API.md`. Differences from section 5.4: wrong credentials answer `401 invalid_credentials` (a separate code from a missing token), and an altered or expired download link answers `403 invalid_signature`.
+- Sanctum is token-only here: its session guard and stateful domains are switched off, so a dashboard cookie can never authenticate an API call.
+- Tokens have no timed expiry. They end on logout, deactivation, admin password reset or user deletion.
+- The signed file URL carries the user ID and is re-checked on every use, so removing access also kills links already issued.
+- In local development PHP streams downloads and answers an out-of-bounds Range with the whole file rather than 416. nginx handles this correctly in production (to be confirmed in Phase 9).
