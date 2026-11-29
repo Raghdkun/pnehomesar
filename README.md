@@ -1,0 +1,64 @@
+# PNEHOMES AR
+
+View 3D homes (`.glb`, exported from Unreal Engine) in augmented reality on a phone.
+
+| Folder | What it is |
+|---|---|
+| `backend/` | Laravel 13 + Inertia/React admin dashboard and the `/api/v1` JSON API |
+| `mobile/` | Flutter app for iOS and Android (not built yet, Phase 5) |
+| `deploy/` | Production compose file, host nginx config, deploy script (Phase 9) |
+| `docs/` | [`PLAN.md`](docs/PLAN.md), and later `API.md`, `DEPLOYMENT.md`, `TESTING.md` |
+
+Build status and decisions are tracked in [`docs/PLAN.md`](docs/PLAN.md).
+
+## Run the backend locally
+
+You need Docker. Everything else can run in containers.
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Open `backend/.env` and set `ADMIN_PASSWORD` to any password for your local admin. Then:
+
+```bash
+docker compose --profile app up -d
+docker compose exec app composer install
+docker compose exec app php artisan key:generate
+docker compose exec app php artisan migrate --seed
+```
+
+- Dashboard: <http://localhost:8000>, sign in as `admin@pnehomes.com` with your `ADMIN_PASSWORD`.
+- Vite hot reload runs on port 5173. The first start of the `vite` container runs `npm ci`, so give it a minute.
+- Seeding in the `local` environment also creates demo app users (`demo1@pnehomes.test` … `demo4@pnehomes.test`, password `password`) and three small demo models. Demo users cannot sign in to the dashboard; they are for the mobile app.
+
+On Linux, export your user ID first so files created in containers belong to you: `export DEV_UID=$(id -u) DEV_GID=$(id -g)`.
+
+### Or run PHP and Node on your machine
+
+Requires PHP 8.4+ with `pdo_pgsql` and `redis`, Composer and Node 24.
+
+```bash
+docker compose up -d postgres redis
+cd backend
+composer install && npm install
+php artisan key:generate
+php artisan migrate --seed
+composer dev
+```
+
+The databases listen on `127.0.0.1:5433` (PostgreSQL) and `127.0.0.1:6380` (Redis), which is what `.env.example` points at.
+
+## Checks
+
+From `backend/`, with the `postgres` container running (tests use the `pnehomes_test` database):
+
+```bash
+composer test
+```
+
+That runs Pint, Larastan and Pest. `composer ci:check` adds the frontend lint and TypeScript checks.
+
+## Reset local data
+
+`php artisan migrate:fresh --seed` rebuilds the database. `docker compose down -v` also deletes the database volumes.

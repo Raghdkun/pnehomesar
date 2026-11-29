@@ -1,0 +1,251 @@
+# PNEHOMES AR — Plan
+
+Status: **approved 2026-11-29** with defaults D1–D5. Phase 2 (backend foundation) is complete.
+Versions below were checked against official sources on 2026-11-29, not taken from memory.
+
+## 1. Open decisions (yours)
+
+All five were approved at their defaults.
+
+| # | Decision | Default | Why it is yours |
+|---|---|---|---|
+| D1 | **Large models in AR.** No maintained Flutter AR plugin can load a multi-hundred-MB GLB: the best one reads the whole file into memory on both platforms. Options: (a) one GLB per model, with a dashboard warning above a size threshold; (b) add an optional second "AR-optimised" GLB per model that the app uses for AR while the full file is used for the 3D view. | (a), threshold 150 MB, configurable | (b) changes the data model, the upload UI and your Unreal export workflow |
+| D2 | **Flutter SDK.** Installed here: 3.47.7. Current stable: 3.50.1. All chosen packages work on 3.47. | Stay on 3.47.7; document 3.50 as tested-not | `flutter upgrade` changes your machine |
+| D3 | **PostgreSQL major.** 19.0 went GA about two weeks ago; 18.7 is the mature line. | `postgres:18` | You asked for "latest stable"; 19 is a `.0` |
+| D4 | **Admin 2FA.** The starter kit ships TOTP two-factor, registration, email verification and passkey dependencies. Registration will be removed (admins create users). | Keep 2FA available for admins, remove registration, leave passkeys off | Security posture |
+| D5 | **Host port** the app container publishes on `127.0.0.1`. | `8080`, set by `APP_PORT` in `.env` | Must not clash with other sites on your server |
+
+## 2. Local environment found
+
+PHP 8.4.27, Composer 2.8.12, Node 24.14.1, npm 11.11, Docker 29.8 + Compose 5.5, Flutter 3.47.7 / Dart 3.13.5, Xcode 27.2, CocoaPods 1.16.2, Java 21, Android SDK present. **Not installed:** nginx (the host config will be syntax-checked inside an `nginx` Docker image), `adb` on PATH. The folder is empty and is not yet a git repository; I will run `git init` at the start of Phase 2.
+
+## 3. Tool, skill and MCP inventory
+
+**Will use**
+
+| Tool | Where |
+|---|---|
+| `laravel-best-practices` skill | Phases 2–4, while writing backend code |
+| `laravel-boost` MCP | Failed to connect (there is no Laravel app yet). Boost will be installed with the app and retried in Phase 2 |
+| `impeccable`, `ui-ux-pro-max`, `skills:tailwind-design-system`, `web-design-guidelines` | Phase 3 dashboard screens; Phase 8 review |
+| `website-design:web-review` / `review-page` | Phase 8 dashboard review (its `uxkin` MCP needs authorising via `/mcp`; skipped if not authorised) |
+| `mobile-app-design:review-screen`, `ios-review`, `ios-screens` | Phases 5–8 for Flutter screens (same `uxkin` note) |
+| `e2e-test-generator` (`e2e-map`, `e2e-write`) + Playwright MCP | Phase 3/8 dashboard flows: login, create user, upload, assign |
+| Built-in browser, Chrome DevTools MCP | Visual checks of the running dashboard, console and network inspection, Lighthouse/a11y |
+| iOS Simulator tool | Phases 5–6: sign-in, list, download, 3D view. **Not AR** (no camera tracking in a simulator) |
+| `typescript-patterns-enforcer` | Dashboard TypeScript review |
+| `code-review`, `security-review`, `simplify` | End of each phase and Phase 8 |
+| Security skills, selectively: `testing-api-for-broken-object-level-authorization`, `testing-api-authentication-weaknesses`, `performing-security-headers-audit`, `hardening-docker-containers-for-production` | Phase 8 (API authorisation rule) and Phase 9 (nginx headers, image hardening) |
+| `chrome-devtools-mcp:a11y-debugging` | Phase 8 accessibility pass |
+| WebSearch / web fetch, research subagents | Phase 1 (done), and before adding any new package |
+
+**Skipped, and why**
+
+| Tool | Reason |
+|---|---|
+| `context7` MCP | Needs authorisation (`/mcp`). Docs were checked via the web instead |
+| three.js MCP (`learn_threejs`, `show_threejs_scene`) | Dashboard preview uses `<model-viewer>`, no custom three.js code |
+| `design-taste-frontend`, `high-end-visual-design`, `minimalist-ui`, `emil-design-eng`, `stitch-design-taste`, `redesign-existing-projects`, `animatedwebs:*`, `imagegen-*`, `website-design:landing-page`, `mobile-app-design:onboarding`/`paywall` | Aimed at marketing pages, redesigns or flows this product does not have |
+| Remaining ~400 security skills (malware, forensics, SOC, red team, cloud, AD, ICS…) | Unrelated to building this app |
+| WordPress, Shopify Liquid, Ableton, Higgsfield, data/BI, productivity, svg-vectorizer, docx/pptx/xlsx/pdf, scheduling, computer-use, Claude Docs | Unrelated |
+| `local-executor-pipeline`, `skills:feature-flow*`, `blueprint`, `grill-me` | Alternative workflows; this plan already defines the workflow |
+
+## 4. Architecture
+
+```
+/backend   Laravel 13 + Inertia 3 + React 19 (dashboard)  +  /api/v1 (Sanctum tokens)
+/mobile    Flutter app (Riverpod, go_router, dio)
+/deploy    host nginx server block, docker-compose.prod.yml, deploy.sh, .env template
+/docs      PLAN.md, API.md, DEPLOYMENT.md, TESTING.md
+docker-compose.yml   local dev stack
+```
+
+Production request path:
+
+```
+Internet → host nginx (443, certbot) → 127.0.0.1:APP_PORT → app container
+                                           app:       nginx + php-fpm (one container, non-root)
+                                           queue:     same image, queue:work
+                                           scheduler: same image, schedule:work
+                                           postgres, redis: internal network only
+volumes: pgdata, redisdata, models (final GLBs + thumbnails), chunks (temporary upload parts)
+```
+
+## 5. Backend choices
+
+| Area | Choice | Reason |
+|---|---|---|
+| Framework | Laravel 13.44 | Current stable; fixes to Q3 2027, security to March 2028 |
+| PHP | 8.5 in Docker; 8.4 works locally | Pest 5 needs ≥ 8.4. PHP 8.6 is ten days old and not yet in Laravel's support table |
+| Starter kit | `laravel new backend --react --pest --database=pgsql --npm` (installer 5.33) | Official kit: Inertia 3, React 19, TypeScript, Tailwind 4, shadcn/ui, Fortify auth, Wayfinder typed routes. The Packagist `create-project` tag is stale, so the installer is used |
+| API auth | Sanctum 4.5 personal access tokens | As specified; revocable per device |
+| Tests / quality | Pest 5.3, Pint 1.32, Larastan 3.15 (level 6 to start, raised in Phase 8) | As specified |
+| Database | PostgreSQL 18 (see D3) | |
+| Queue, cache, sessions | Redis 8.12 | As specified. Redis 8 is AGPL/RSAL/SSPL-licensed, which is fine for internal self-hosting; Valkey 9.2 (BSD) is a drop-in swap if you prefer |
+| Dashboard 3D preview | `@google/model-viewer` 4.4, lazy-loaded | Web component, least code, works with React 19. Loaded from an admin-only preview URL |
+| Client-side SHA-256 | `hash-wasm` in a Web Worker (version to be confirmed when added) | WebCrypto cannot hash a 2 GB file incrementally |
+
+### 5.1 Chunked upload: custom protocol (not tus)
+
+Researched options:
+
+- **tus-php**: last release February 2024, 45 open issues, no maintained Laravel wrapper. Rejected.
+- **tusd sidecar** (active, v2.10): authenticates only when an upload is created, with no hook per chunk and no guarantee that the same user resumes. That fails the "authorise every chunk request, owner only" rule, and it adds a container. Rejected.
+- **pion/laravel-chunk-upload** (maintained): built around sequential append; no "which chunks do you have" endpoint, no parallel chunks by index. Rejected.
+- **Custom protocol in Laravel**: every chunk goes through normal session auth, CSRF, policy and rate-limit middleware; the rest is about 300 lines of well-tested code. **Chosen.**
+
+Flow (dashboard routes, admin session):
+
+| Step | Request | Server work |
+|---|---|---|
+| Start | `POST /uploads` `{filename, total_size, chunk_size, chunk_count, checksum_sha256, home_model_id?}` | Validates extension, size ≤ `uploads.max_size`, `chunk_count == ceil(size/chunk_size)`. Creates `upload_sessions` row and a `home_models` row in `processing`-pending state (or targets an existing model for "replace file") |
+| Chunk | `PUT /uploads/{id}/chunks/{index}` raw `application/octet-stream` body | Owner + admin check; rejects index ≥ count, wrong length, or bytes beyond declared size; chunk 0 must start with `glTF`. Streams `php://input` to the `chunks` disk. Idempotent |
+| Status | `GET /uploads/{id}` | Returns received chunk indices, used to resume |
+| Finish | `POST /uploads/{id}/finish` | Checks all chunks present, sets model to `processing`, dispatches `AssembleUpload` job |
+| Cancel | `DELETE /uploads/{id}` | Deletes chunks and session |
+
+`AssembleUpload` (queue): appends chunks in order to a temp file with stream copies (constant memory), feeds an incremental SHA-256, validates the 12-byte GLB header (magic `glTF`, version 2, declared length equals file size), compares with the client checksum, moves the file to the `models` disk, deletes chunks, sets the model to `draft` or `failed` with a reason. For "replace file" the old file is kept until the new one succeeds.
+
+Config (`config/uploads.php`, all from env): max size 2 GB, chunk size 8 MB, parallel chunks 3, retries 5 with exponential backoff, session TTL 24 h, large-model warning threshold. A scheduled `uploads:prune` command removes stale sessions and chunks hourly.
+
+Resume after reload: the admin re-selects the file; the client matches it to an open session by name, size and checksum, asks for status, and sends only the missing chunks.
+
+PHP limits in the image: `post_max_size` 32M, `memory_limit` 256M. nginx `client_max_body_size` 16m. Nothing is sized for 2 GB.
+
+### 5.2 Serving and downloads: php-fpm + nginx in one container, `X-Accel-Redirect`
+
+Image base: `serversideup/php:8.5-fpm-nginx` (v5.2, runs as unprivileged `www-data` on port 8080 by default).
+
+- Laravel's `Storage::download()` is a streamed response **without** Range support. `BinaryFileResponse` does support single ranges but holds a PHP worker for the whole 2 GB transfer.
+- With `X-Accel-Redirect`, the controller only authorises and returns a header; the container's nginx serves the file from an `internal` location with sendfile, Range, `If-Range` and resumption. No PHP memory or worker is used during the transfer.
+- FrankenPHP 1.14 can do the same through Caddy `intercept`, but it is a less common setup and Laravel documents FrankenPHP only via Octane, which a small admin app does not need. Rejected.
+
+Storage sits behind a small `ModelFileStore` service over Laravel's filesystem. On the `local` driver it returns `X-Accel-Redirect`; on an S3-compatible driver the same endpoint would return a temporary URL redirect. Moving to S3 is then a config change plus the assembly job writing to that disk.
+
+Host nginx sets `proxy_buffering off` and `proxy_max_temp_file_size 0` for the download route, and `proxy_request_buffering off` for chunk routes. Laravel trusts the proxy (`TRUSTED_PROXIES`) so signed URLs are generated and validated as `https://live.pnehomes.com`.
+
+### 5.3 Data model
+
+| Table | Columns (beyond id, timestamps) |
+|---|---|
+| `users` | name, email (unique), password, `role` enum(`admin`,`user`), `is_active` bool, 2FA columns from the kit. Index: (`role`,`is_active`) |
+| `home_models` | name, description, `status` enum(`processing`,`draft`,`published`,`failed`), `failure_reason`, `file_path`, `file_size` bigint, `checksum_sha256` char(64), `thumbnail_path`, `bedrooms`, `area_sqm`, `scale_note`, `uploaded_by` FK, `published_at`, soft deletes. Index: `status`, `name` |
+| `home_model_user` | `home_model_id`, `user_id` (composite unique), `assigned_at`, `assigned_by` FK |
+| `upload_sessions` | uuid id, `user_id` FK, `home_model_id` FK, filename, `total_size`, `chunk_size`, `chunk_count`, `checksum_sha256`, `received_chunks` (jsonb), `status` enum(`uploading`,`assembling`,`completed`,`failed`,`cancelled`), `expires_at` |
+| `personal_access_tokens` | Sanctum default |
+
+Changes from your sketch: an `upload_sessions` table (needed for resume), `processing`/`failed` statuses with a reason, and soft deletes on models (the file is removed by a queued job after delete is confirmed).
+
+Rules enforced on the server:
+
+- `role = user` is rejected at dashboard login; `role = admin` is required by middleware on every dashboard route and by policies.
+- API login is for any active account; deactivation deletes all of that user's tokens and a middleware rejects inactive users on every API request.
+- A model is visible to an API user only if it is `published` **and** assigned. Anything else returns 404, never 403, so IDs cannot be probed.
+
+### 5.4 Mobile API (`/api/v1`, JSON only)
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/auth/login` | email, password, device_name → `{token, user}`. Throttled 5/min per email+IP |
+| POST | `/auth/logout` | Revokes the current token |
+| GET | `/me` | |
+| GET | `/models` | Published + assigned, paginated (`page`, `per_page` ≤ 50) |
+| GET | `/models/{id}` | 404 if not assigned or not published |
+| GET | `/models/{id}/thumbnail` | Bearer-authenticated image, stable URL so the app can cache it |
+| GET | `/models/{id}/download` | → `{url, expires_at, size, checksum_sha256, filename}` |
+| GET | `/models/{id}/file?expires&user&signature` | The signed URL target. Validates signature, then re-checks that the user is active and still assigned, then `X-Accel-Redirect`. Supports Range |
+
+Signed URL lifetime: 2 hours by default, configurable. The app requests a fresh URL if a paused download outlives it (to be verified in Phase 6).
+
+Error format for every non-2xx response:
+
+```json
+{ "message": "Human readable", "code": "validation_failed", "errors": { "email": ["…"] } }
+```
+
+Codes: `unauthenticated`, `forbidden`, `not_found`, `validation_failed`, `too_many_requests`, `account_inactive`, `server_error`. Form Requests, API Resources and Policies throughout; `docs/API.md` written in Phase 4.
+
+## 6. Flutter choices
+
+Baseline: Flutter 3.47.7 (see D2), min Android API 24, min iOS 15.0, AR optional on both platforms.
+
+| Area | Package | Version | Reason |
+|---|---|---|---|
+| State | `flutter_riverpod` + `riverpod_generator` | 3.5 / 4.0 | As specified. Codegen is used because `build_runner` already runs for freezed |
+| Routing | `go_router` | 18.1 | Auth guard via `redirect` |
+| HTTP | `dio` | 5.11 | Token interceptor; 401 signs the user out |
+| Secure storage | `flutter_secure_storage` | 11.2 | |
+| Models | `freezed`, `json_serializable` | 4.0 / 6.15 | |
+| Lints | `very_good_analysis` | 11.0 | Stricter than `flutter_lints`, zero warnings required |
+| Downloads | `background_downloader` | 9.6 | iOS background URLSession, Android WorkManager with auto-resume, pause/resume over Range, notifications, cancel, built-in free-space check. Plain dio dies when the app is backgrounded; `flutter_downloader` is a legacy build |
+| Free space | `storage_space` | 1.4 | Verified publisher, shown next to the file size before download |
+| Network type | `connectivity_plus` | 7.3 | Mobile-data warning |
+| Checksum | `crypto` | 3.0 | Streamed SHA-256 in an isolate |
+| 3D orbit viewer | `thermion_flutter` (Filament) | 0.7 | Native decoding, no WebView JavaScript heap, actively developed. `model_viewer_plus` (WebView) has had no commits for a year and is weaker on big files |
+| AR | `ar_flutter_plugin_plus`, pinned to a git commit | 1.1.3+ | See 6.1 |
+| Permissions | `permission_handler` | 12.x | Held at 12 because the AR plugin requires it |
+| Tests | `mocktail`, SDK `integration_test` | | |
+
+Environments: `--dart-define-from-file=env/{dev,staging,prod}.json`. Native flavors are skipped because the application ID is fixed, so builds could not be installed side by side anyway. Production base URL: `https://live.pnehomes.com/api/v1`.
+
+### 6.1 AR: the main risk in this project
+
+Researched: the original `ar_flutter_plugin` and four of its forks are dead or discontinued, as are `arcore_flutter_plugin`, `sceneview_flutter` and `flutter_unity_widget`. `augen` is active but cannot read GLB on iOS. `model_viewer_plus` AR hands off to Scene Viewer / Quick Look, which need a URL, a ~15 MB file and USDZ on iOS, so it cannot do tabletop or life-size from a local GLB.
+
+`ar_flutter_plugin_plus` is the only maintained single plugin with ARCore + ARKit, local-file GLB, plane detection, tap-to-place anchors and pan/rotate gestures. Known problems:
+
+- **Memory.** Android reads the entire file into a byte array before Filament decodes it; iOS loads fully in memory too. Hundreds of MB will fail, and 2 GB cannot work at all. This is why D1 exists. The app will catch the failure and show a clear message, and will pre-warn based on file size.
+- **Build.** SwiftPM support is only on its `main` branch; it sets an old `compileSdk` and has an open Java 17 compile issue. It has not been built against the current Android toolchain by anyone I could find.
+- No pinch-to-scale (I implement it in Flutter and update the node transform) and no AR-availability check (I add a small platform channel: `ArCoreApk.checkAvailability()` / `ARWorldTrackingConfiguration.isSupported`).
+- Small project with one main maintainer.
+
+Mitigation: Phase 7 starts with a one-day build spike on both platforms. All screens depend only on an `ArViewerService` interface (`isSupported`, `start`, `placeAt`, `setScale`, `setRotation`, `reposition`, `reset`, `dispose`, event stream). If the spike fails, the fallback is a thin in-repo native plugin (ARCore + Filament on Android, ARKit + SceneKit on iOS) behind the same interface. I will stop and tell you before taking the fallback, because it adds roughly a phase of work.
+
+Tabletop mode places the model at a small scale (default 1:50, adjustable by pinch); life-size is the same pipeline at scale 1.0, since glTF units are metres. Whether a given Unreal export really is in metres can only be confirmed on a device.
+
+### 6.2 What I can and cannot verify
+
+| Verifiable here | Needs your real devices |
+|---|---|
+| Backend tests, upload/resume/processing against the production stack with a generated 2 GB-class file, Range downloads with curl | Anything on the live server, DNS, certbot |
+| Dashboard flows in a browser | AR tracking, placement, gestures, scale accuracy, life-size walkthrough |
+| Flutter analyze, unit, widget and integration tests | Camera permission dialogs on real hardware |
+| iOS Simulator: sign-in, list, download, cache, 3D orbit view | Memory behaviour with large models on a phone |
+| Android/iOS release builds compile | Background download survival under real OS conditions; store signing |
+
+`docs/TESTING.md` will hold the manual device checklist.
+
+## 7. Deployment summary (detail in Phase 9)
+
+- Multi-stage `Dockerfile`: Composer `--no-dev` stage, Node asset build stage, final `serversideup/php:8.5-fpm-nginx` image running as non-root.
+- `deploy/docker-compose.prod.yml`: `app`, `queue`, `scheduler`, `postgres`, `redis`; app published on `127.0.0.1:${APP_PORT}` only; health checks, `restart: unless-stopped`, memory limits, json-file log rotation, named volumes.
+- Entrypoint: wait for the database, `migrate --force`, cache config/routes/views. Migrations run in the `app` container only.
+- `deploy/nginx/live.pnehomes.com.conf`, `deploy/deploy.sh` (idempotent, `set -euo pipefail`), `deploy/.env.production.example`.
+- `docs/DEPLOYMENT.md`: first-time setup, certbot, update, rollback, logs, backup/restore of the database and models volume, post-deploy checklist.
+- I never connect to the server. DNS, certificate and live-server steps will be marked as untested by me.
+
+## 8. Phases
+
+1. **Inventory, research, this plan.** ← current; stop for approval.
+2. **Backend foundation.** `git init`, starter kit, roles, migrations, policies, seeders, dev `docker-compose.yml`, CI-style script for Pest + Pint + Larastan.
+3. **Dashboard.** Overview, users, models, chunked upload UI with pause/resume/cancel, 3D preview, assignments from both sides, e2e tests.
+4. **Mobile API.** Sanctum, resources, signed downloads, `docs/API.md`, authorisation feature tests.
+5. **Flutter foundation.** Structure, theme, routing, auth, model list.
+6. **Download, cache, 3D viewer.**
+7. **AR.** Build spike first, then tabletop, life-size, permissions, fallbacks, `docs/TESTING.md`.
+8. **Review pass.** Design, accessibility, security and code review skills; fix findings; finish tests and docs.
+9. **Deployment.** Images, production compose, host nginx file, deploy script, `docs/DEPLOYMENT.md`; verify the production stack locally with a large generated file.
+
+Each phase ends with tests and linters run, one commit, and a short status: what works, what was verified and how, what was not.
+
+## 9. Phase log
+
+### Phase 2 — backend foundation (done)
+
+- Starter kit installed with installer 5.31 (5.33 was current; the generated app is Laravel 13.44.1 either way).
+- Removed from the kit: public registration, passkeys, the welcome page. Kept: password reset, email verification, TOTP two-factor.
+- Dashboard login accepts active admins only and gives app users the same error as a wrong password. An `admin` middleware re-checks on every request.
+- `role` and `is_active` are not mass assignable.
+- Tests run against PostgreSQL (`pnehomes_test`), not SQLite, because the schema uses `jsonb`.
+- GitHub workflow moved to the repository root, since workflows inside `backend/` would never run.
+- To carry forward: the `serversideup/php` CLI image has no `intl` extension, so the production image must install it (Phase 9). Starter-kit branding (logo, "Repository" and "Documentation" links) is still in the sidebar (Phase 3). Laravel Boost is not installed: its MCP server starts from the repository root, not `backend/`, so it would not connect.

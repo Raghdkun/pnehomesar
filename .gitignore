@@ -1,0 +1,18 @@
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Secrets and signing material never go in git.
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+key.properties
+
+.claude/

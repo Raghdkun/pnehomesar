@@ -1,0 +1,88 @@
+# Local development stack. NOT for production: see deploy/docker-compose.prod.yml.
+#
+#   docker compose up -d postgres redis      databases only; run PHP and Vite on your machine
+#   docker compose --profile app up -d       everything in containers, with hot reload
+#
+# Ports are bound to 127.0.0.1 and chosen not to clash with a local PostgreSQL or Redis.
+
+name: pnehomesar-dev
+
+x-backend: &backend
+    image: serversideup/php:8.5-cli
+    working_dir: /var/www/html
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    profiles: [app]
+    volumes:
+        - ./backend:/var/www/html
+    environment:
+        DB_HOST: postgres
+        DB_PORT: 5432
+        REDIS_HOST: redis
+        REDIS_PORT: 6379
+    depends_on:
+        postgres:
+            condition: service_healthy
+        redis:
+            condition: service_healthy
+
+services:
+    postgres:
+        image: postgres:18
+        environment:
+            POSTGRES_DB: pnehomes
+            POSTGRES_USER: pnehomes
+            POSTGRES_PASSWORD: secret
+        ports:
+            - "127.0.0.1:5433:5432"
+        volumes:
+            - pgdata:/var/lib/postgresql
+            - ./backend/docker/dev/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U pnehomes -d pnehomes"]
+            interval: 5s
+            timeout: 3s
+            retries: 20
+
+    redis:
+        image: redis:8.12
+        ports:
+            - "127.0.0.1:6380:6379"
+        volumes:
+            - redisdata:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 20
+
+    app:
+        <<: *backend
+        command: php artisan serve --host=0.0.0.0 --port=8000
+        ports:
+            - "127.0.0.1:8000:8000"
+
+    queue:
+        <<: *backend
+        # queue:listen reloads the code for every job, so edits apply without a restart.
+        command: php artisan queue:listen --tries=1 --timeout=3600
+
+    scheduler:
+        <<: *backend
+        command: php artisan schedule:work
+
+    vite:
+        image: node:24
+        working_dir: /var/www/html
+        profiles: [app]
+        # node_modules lives in a volume: the host's copy holds macOS binaries.
+        command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+        ports:
+            - "127.0.0.1:5173:5173"
+        volumes:
+            - ./backend:/var/www/html
+            - node_modules:/var/www/html/node_modules
+
+volumes:
+    pgdata:
+    redisdata:
+    node_modules:
