@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['admin' => EnsureUserIsAdmin::class]);
 
+        // Changing a password signs that account out of its other sessions.
+        $middleware->authenticateSessions();
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,

@@ -16,3 +16,4 @@
 key.properties
 
 .claude/
+.playwright-mcp/

@@ -31,6 +31,19 @@ return [
     // Above this size the dashboard warns that phones may not manage the model in AR.
     'large_model_warning_size' => (int) env('UPLOAD_LARGE_MODEL_WARNING_SIZE', 150 * 1024 * 1024),
 
+    /*
+    | When enabled, downloads are handed to nginx with X-Accel-Redirect instead
+    | of being streamed by PHP. The prefix must match an "internal" location in
+    | the container's nginx config that aliases the models directory.
+    */
+    'accel_redirect' => [
+        'enabled' => (bool) env('UPLOAD_ACCEL_REDIRECT', false),
+        'prefix' => env('UPLOAD_ACCEL_PREFIX', '/_protected/models'),
+    ],
+
+    // Days to keep finished, failed and cancelled session rows for reference.
+    'history_days' => (int) env('UPLOAD_HISTORY_DAYS', 7),
+
     'disks' => [
         'models' => env('MODELS_DISK', 'models'),
         'chunks' => env('CHUNKS_DISK', 'chunks'),

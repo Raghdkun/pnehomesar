@@ -1,6 +1,6 @@
 # PNEHOMES AR — Plan
 
-Status: **approved 2026-11-29** with defaults D1–D5. Phase 2 (backend foundation) is complete.
+Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 (backend foundation) and 3 (dashboard) are complete.
 Versions below were checked against official sources on 2026-11-29, not taken from memory.
 
 ## 1. Open decisions (yours)
@@ -249,3 +249,16 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - Tests run against PostgreSQL (`pnehomes_test`), not SQLite, because the schema uses `jsonb`.
 - GitHub workflow moved to the repository root, since workflows inside `backend/` would never run.
 - To carry forward: the `serversideup/php` CLI image has no `intl` extension, so the production image must install it (Phase 9). Starter-kit branding (logo, "Repository" and "Documentation" links) is still in the sidebar (Phase 3). Laravel Boost is not installed: its MCP server starts from the repository root, not `backend/`, so it would not connect.
+
+### Phase 3 — dashboard (done)
+
+- Chunked upload protocol as planned in 5.1. Starting an upload is idempotent: the same admin starting the same file (checksum, size, chunk size) gets the unfinished session back, which is how resume-after-reload works.
+- Assembly needs free disk space of about twice the file size for a moment (chunks plus the assembled file). Chunks are kept until the job succeeds so a killed worker does not lose the upload.
+- A replacement file never interrupts the current one: the model keeps serving the old file until the new one is verified, then returns to draft.
+- Deleting a model hides it immediately; its files are removed by a queued job.
+- `ModelFileStore` already supports `X-Accel-Redirect` (off by default, `UPLOAD_ACCEL_REDIRECT`); Phase 9 turns it on in the production image.
+- Password changes sign the account out of other sessions (`authenticateSessions`).
+- 3D preview uses `@google/model-viewer` 4.4, loaded on demand (about 290 KB gzipped). Files over 60 MB ask before loading.
+- Client checksum: `hash-wasm` 4.13 in a Web Worker.
+- Skipped: the `impeccable` design skill's interview workflow (it requires a product interview and a confirmed brief before any code). Its design rules were applied. Playwright-based e2e test files are deferred to Phase 8; the flows were driven by hand through the Playwright MCP instead.
+- To carry forward: the starter kit's "delete my account" setting still exists and would let the only admin delete themselves (Phase 8). Sessions live in Redis, so deactivating a user cannot delete their web session rows; the per-request admin check covers the dashboard, and Phase 4 must revoke API tokens on deactivation.

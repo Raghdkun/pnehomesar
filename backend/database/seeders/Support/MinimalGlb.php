@@ -2,6 +2,8 @@
 
 namespace Database\Seeders\Support;
 
+use InvalidArgumentException;
+
 /**
  * Builds a small but fully valid binary glTF 2.0 file: a single box.
  *
@@ -14,7 +16,22 @@ final class MinimalGlb
 
     private const int CHUNK_BIN = 0x004E4942;
 
-    public static function box(float $width = 10.0, float $height = 3.0, float $depth = 8.0): string
+    /**
+     * A valid GLB of exactly $bytes bytes: the box, with its binary chunk
+     * padded out. Lets tests exercise multi-chunk uploads with real files.
+     */
+    public static function ofSize(int $bytes): string
+    {
+        $base = strlen(self::box());
+
+        if ($bytes < $base || $bytes % 4 !== 0) {
+            throw new InvalidArgumentException("Size must be a multiple of 4 and at least {$base} bytes.");
+        }
+
+        return self::box(padding: $bytes - $base);
+    }
+
+    public static function box(float $width = 10.0, float $height = 3.0, float $depth = 8.0, int $padding = 0): string
     {
         $x = $width / 2;
         $z = $depth / 2;
@@ -41,7 +58,7 @@ final class MinimalGlb
         $indexData = pack('v*', ...$indices);
 
         // Positions first (96 bytes, already 4-byte aligned), then indices.
-        $binary = self::pad($positions.$indexData, "\0");
+        $binary = self::pad($positions.$indexData, "\0").str_repeat("\0", $padding);
 
         $json = self::pad((string) json_encode([
             'asset' => ['version' => '2.0', 'generator' => 'PNEHOMES AR demo data'],
