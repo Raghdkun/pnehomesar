@@ -1,6 +1,6 @@
 # PNEHOMES AR — Plan
 
-Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 to 5 are complete: backend foundation, dashboard, mobile API, Flutter foundation.
+Status: **approved 2026-11-29** with defaults D1–D5. Phases 2 to 6 are complete: backend foundation, dashboard, mobile API, Flutter foundation, download and 3D viewer.
 Versions below were checked against official sources on 2026-11-29, not taken from memory.
 
 ## 1. Open decisions (yours)
@@ -282,3 +282,14 @@ Each phase ends with tests and linters run, one commit, and a short status: what
 - `env/staging.json` holds a placeholder URL because no staging server was specified.
 - Skipped: the `mobile-app-design` review skills, because their `uxkin` server is not authorised. Screens were checked by hand on the iOS Simulator; a design review is still due in Phase 8.
 - Not verified: anything on Android beyond a debug build compiling; a physical device; dark mode and tablet layouts on a simulator (covered by widget tests only).
+
+### Phase 6 — download, cache and 3D viewer (done)
+
+- Packages: `background_downloader` 9.6.7, `thermion_flutter` 0.7.0, `storage_space` 1.4.0, `connectivity_plus` 7.3.2, `crypto` 3.0.
+- A download is: free-space check, optional mobile-data confirmation, signed link, background transfer with pause and resume, SHA-256 verification on a background isolate, then a move into the app's private library. An older version stays usable until its replacement has been verified.
+- Downloaded files are deleted when the session ends for any reason, and when a full list refresh shows the model is no longer assigned.
+- `thermion_flutter` 0.7.0 findings, all worked around in `thermion_orbit_viewer.dart`: it opens `file://` paths without decoding them; its viewer widget accepts `transformToUnitCube` but does not apply it; it reports load errors only through `FlutterError`; the engine honours one directional light, so fill lighting uses point lights.
+- The engine reads the whole file into memory (`readAsBytesSync`), on the UI thread. Very large models will be slow to open and may not fit. This is the same class of limit as AR (section 6.1), and decision D1 applies to the 3D view as well.
+- Demo GLBs now include normals; without them every viewer renders unlit faces black.
+- Known gap: if a paused download outlives its signed link (2 hours by default), resuming fails with "link expired" and the download starts again from zero instead of continuing with a fresh link.
+- Not verified: Android at runtime (compile only), background and killed-app download behaviour on either platform, download notifications, pause and resume against a real slow network, models larger than 40 MB on the Simulator, any physical device.

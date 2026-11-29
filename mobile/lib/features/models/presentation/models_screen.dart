@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pnehomesar/core/routing/app_router.dart';
 import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/core/widgets/state_views.dart';
+import 'package:pnehomesar/features/models/presentation/download_section.dart';
 import 'package:pnehomesar/features/models/presentation/model_card.dart';
 import 'package:pnehomesar/features/models/presentation/models_list_controller.dart';
 
@@ -170,6 +171,7 @@ class _Grid extends ConsumerWidget {
                   return ModelCard(
                     key: ValueKey(model.id),
                     model: model,
+                    status: DownloadStatusLabel(model: model),
                     onTap: () => context.push(AppRoutes.model(model.id)),
                   );
                 },

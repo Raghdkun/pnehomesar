@@ -4,6 +4,7 @@ import 'package:pnehomesar/core/networking/failure_mapper.dart';
 import 'package:pnehomesar/features/models/data/models_api.dart';
 import 'package:pnehomesar/features/models/data/models_cache.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
+import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/domain/models_repository.dart';
 
 class ModelsRepositoryImpl implements ModelsRepository {
@@ -37,6 +38,15 @@ class ModelsRepositoryImpl implements ModelsRepository {
   Future<HomeModel> fetchOne(int id) async {
     try {
       return await _api.show(id);
+    } on Object catch (error) {
+      throw toFailure(error);
+    }
+  }
+
+  @override
+  Future<DownloadLink> downloadLink(int id) async {
+    try {
+      return await _api.downloadLink(id);
     } on Object catch (error) {
       throw toFailure(error);
     }

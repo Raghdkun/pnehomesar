@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -10,11 +11,47 @@ import 'package:pnehomesar/core/networking/api_client.dart';
 import 'package:pnehomesar/core/networking/session_holder.dart';
 import 'package:pnehomesar/core/storage/session_storage.dart';
 import 'package:pnehomesar/core/theme/app_theme.dart';
+import 'package:pnehomesar/features/models/data/downloads/background_transfer_engine.dart';
+import 'package:pnehomesar/features/models/data/downloads/checksum.dart';
+import 'package:pnehomesar/features/models/data/downloads/device_conditions.dart';
+import 'package:pnehomesar/features/models/data/downloads/model_library.dart';
 import 'package:pnehomesar/features/models/data/models_cache.dart';
 import 'package:pnehomesar/features/models/data/models_repository_impl.dart';
 import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
+import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
 
+import 'download_fakes.dart';
 import 'fakes.dart';
+
+/// Stands in for the real renderer. Shows which file it was given.
+Widget fakeOrbitViewer({
+  required String filePath,
+  required Color background,
+  required VoidCallback onLoaded,
+  required ValueChanged<Object> onError,
+}) => _FakeOrbitViewer(filePath: filePath, onLoaded: onLoaded);
+
+class _FakeOrbitViewer extends StatefulWidget {
+  const _FakeOrbitViewer({required this.filePath, required this.onLoaded});
+
+  final String filePath;
+  final VoidCallback onLoaded;
+
+  @override
+  State<_FakeOrbitViewer> createState() => _FakeOrbitViewerState();
+}
+
+class _FakeOrbitViewerState extends State<_FakeOrbitViewer> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onLoaded());
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Text('3D:${widget.filePath}', key: const Key('fake-orbit-viewer'));
+}
 
 /// Overrides that replace everything touching the platform or the network:
 /// the HTTP adapter, secure storage, the cache directory and package info.
@@ -24,7 +61,24 @@ List<Override> appOverrides({
   required FakeApiAdapter api,
   required InMemorySessionStorage storage,
   required Directory cacheDirectory,
+  FakeTransferEngine? engine,
+  FakeDeviceConditions? device,
 }) => [
+  transferEngineProvider.overrideWithValue(
+    engine ?? FakeTransferEngine(cacheDirectory),
+  ),
+  deviceConditionsProvider.overrideWithValue(device ?? FakeDeviceConditions()),
+  modelLibraryProvider.overrideWithValue(
+    ModelLibrary(baseDirectory: () async => cacheDirectory),
+  ),
+  // Real hashing runs on another isolate, which a widget test's fake clock
+  // cannot wait for. Hash on this one instead.
+  fileHasherProvider.overrideWithValue(
+    (path) async => sha256.convert(File(path).readAsBytesSync()).toString(),
+  ),
+  // No GPU in tests: a stand-in that reports "loaded" straight away.
+  orbitViewerBuilderProvider.overrideWithValue(fakeOrbitViewer),
+
   sessionStorageProvider.overrideWithValue(storage),
   dioProvider.overrideWith((ref) {
     final dio = buildDio(
@@ -76,6 +130,19 @@ extension PumpApp on WidgetTester {
       child: const PneHomesApp(),
     ),
   );
+
+  /// Waits for something that depends on real file I/O with no spinner to
+  /// watch for (a delete, a rename).
+  Future<void> waitFor(Finder finder) async {
+    for (var round = 0; round < 100 && finder.evaluate().isEmpty; round++) {
+      await runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await pump(const Duration(milliseconds: 50));
+    }
+
+    expect(finder, findsWidgets);
+  }
 
   /// One screen with the app theme, for focused widget tests.
   Future<void> pumpScreen(

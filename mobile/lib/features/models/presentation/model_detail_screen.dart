@@ -5,6 +5,7 @@ import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/core/widgets/formatters.dart';
 import 'package:pnehomesar/core/widgets/state_views.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
+import 'package:pnehomesar/features/models/presentation/download_section.dart';
 import 'package:pnehomesar/features/models/presentation/model_thumbnail.dart';
 import 'package:pnehomesar/features/models/presentation/models_list_controller.dart';
 
@@ -117,6 +118,10 @@ class _Detail extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: Gaps.lg),
+            const Divider(height: 1),
+            const SizedBox(height: Gaps.lg),
+            DownloadSection(model: model),
           ],
         );
 

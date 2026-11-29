@@ -36,29 +36,35 @@ final class MinimalGlb
         $x = $width / 2;
         $z = $depth / 2;
 
-        $vertices = [
-            [-$x, 0.0, -$z], [$x, 0.0, -$z], [$x, $height, -$z], [-$x, $height, -$z],
-            [-$x, 0.0, $z], [$x, 0.0, $z], [$x, $height, $z], [-$x, $height, $z],
-        ];
-
-        $indices = [
-            4, 5, 6, 4, 6, 7, // front
-            1, 0, 3, 1, 3, 2, // back
-            0, 4, 7, 0, 7, 3, // left
-            5, 1, 2, 5, 2, 6, // right
-            3, 7, 6, 3, 6, 2, // top
-            0, 1, 5, 0, 5, 4, // bottom
+        // Each face has its own four vertices so it can carry its own normal.
+        // Without normals, viewers cannot light the model and it renders black.
+        $faces = [
+            [[0, 0, 1], [[-$x, 0, $z], [$x, 0, $z], [$x, $height, $z], [-$x, $height, $z]]],        // front
+            [[0, 0, -1], [[$x, 0, -$z], [-$x, 0, -$z], [-$x, $height, -$z], [$x, $height, -$z]]],   // back
+            [[-1, 0, 0], [[-$x, 0, -$z], [-$x, 0, $z], [-$x, $height, $z], [-$x, $height, -$z]]],   // left
+            [[1, 0, 0], [[$x, 0, $z], [$x, 0, -$z], [$x, $height, -$z], [$x, $height, $z]]],        // right
+            [[0, 1, 0], [[-$x, $height, $z], [$x, $height, $z], [$x, $height, -$z], [-$x, $height, -$z]]], // top
+            [[0, -1, 0], [[-$x, 0, -$z], [$x, 0, -$z], [$x, 0, $z], [-$x, 0, $z]]],                  // bottom
         ];
 
         $positions = '';
-        foreach ($vertices as $vertex) {
-            $positions .= pack('g3', ...$vertex);
+        $normals = '';
+        $indices = [];
+
+        foreach ($faces as $face => [$normal, $corners]) {
+            foreach ($corners as $corner) {
+                $positions .= pack('g3', ...array_map(floatval(...), $corner));
+                $normals .= pack('g3', ...array_map(floatval(...), $normal));
+            }
+
+            $base = $face * 4;
+            array_push($indices, $base, $base + 1, $base + 2, $base, $base + 2, $base + 3);
         }
 
         $indexData = pack('v*', ...$indices);
 
-        // Positions first (96 bytes, already 4-byte aligned), then indices.
-        $binary = self::pad($positions.$indexData, "\0").str_repeat("\0", $padding);
+        // Positions, then normals (both 4-byte aligned), then indices.
+        $binary = self::pad($positions.$normals.$indexData, "\0").str_repeat("\0", $padding);
 
         $json = self::pad((string) json_encode([
             'asset' => ['version' => '2.0', 'generator' => 'PNEHOMES AR demo data'],
@@ -67,7 +73,6 @@ final class MinimalGlb
             'nodes' => [['mesh' => 0, 'name' => 'House']],
             'materials' => [[
                 'name' => 'Walls',
-                'doubleSided' => true,
                 'pbrMetallicRoughness' => [
                     'baseColorFactor' => [0.82, 0.78, 0.72, 1.0],
                     'metallicFactor' => 0.0,
@@ -76,19 +81,25 @@ final class MinimalGlb
             ]],
             'meshes' => [[
                 'name' => 'House',
-                'primitives' => [['attributes' => ['POSITION' => 0], 'indices' => 1, 'material' => 0]],
+                'primitives' => [[
+                    'attributes' => ['POSITION' => 0, 'NORMAL' => 1],
+                    'indices' => 2,
+                    'material' => 0,
+                ]],
             ]],
-            'buffers' => [['byteLength' => strlen($positions) + strlen($indexData)]],
+            'buffers' => [['byteLength' => strlen($positions) + strlen($normals) + strlen($indexData)]],
             'bufferViews' => [
                 ['buffer' => 0, 'byteOffset' => 0, 'byteLength' => strlen($positions), 'target' => 34962],
-                ['buffer' => 0, 'byteOffset' => strlen($positions), 'byteLength' => strlen($indexData), 'target' => 34963],
+                ['buffer' => 0, 'byteOffset' => strlen($positions), 'byteLength' => strlen($normals), 'target' => 34962],
+                ['buffer' => 0, 'byteOffset' => strlen($positions) + strlen($normals), 'byteLength' => strlen($indexData), 'target' => 34963],
             ],
             'accessors' => [
                 [
-                    'bufferView' => 0, 'componentType' => 5126, 'count' => 8, 'type' => 'VEC3',
+                    'bufferView' => 0, 'componentType' => 5126, 'count' => 24, 'type' => 'VEC3',
                     'min' => [-$x, 0.0, -$z], 'max' => [$x, $height, $z],
                 ],
-                ['bufferView' => 1, 'componentType' => 5123, 'count' => 36, 'type' => 'SCALAR'],
+                ['bufferView' => 1, 'componentType' => 5126, 'count' => 24, 'type' => 'VEC3'],
+                ['bufferView' => 2, 'componentType' => 5123, 'count' => 36, 'type' => 'SCALAR'],
             ],
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), ' ');
 

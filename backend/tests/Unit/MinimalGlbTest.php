@@ -17,7 +17,8 @@ it('builds a structurally valid GLB', function () {
 
     expect($jsonChunk['type'])->toBe('JSON')
         ->and($json['asset']['version'])->toBe('2.0')
-        ->and($json['accessors'][0]['count'])->toBe(8);
+        ->and($json['accessors'][0]['count'])->toBe(24)
+        ->and($json['meshes'][0]['primitives'][0]['attributes'])->toHaveKeys(['POSITION', 'NORMAL']);
 
     $binChunk = unpack('Vlength/a4type', $glb, 20 + $jsonChunk['length']);
 

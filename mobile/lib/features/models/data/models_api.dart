@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
+import 'package:pnehomesar/features/models/domain/model_download.dart';
 
 class ModelsApi {
   const ModelsApi(this._dio);
@@ -29,5 +30,16 @@ class ModelsApi {
     final response = await _dio.get<Map<String, dynamic>>('/models/$id');
 
     return HomeModel.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// A short-lived signed URL for the GLB, with its size and checksum.
+  Future<DownloadLink> downloadLink(int id) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/models/$id/download',
+    );
+
+    return DownloadLink.fromJson(
+      response.data!['data'] as Map<String, dynamic>,
+    );
   }
 }

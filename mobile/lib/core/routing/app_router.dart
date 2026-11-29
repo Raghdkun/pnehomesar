@@ -7,6 +7,7 @@ import 'package:pnehomesar/features/auth/presentation/sign_in_screen.dart';
 import 'package:pnehomesar/features/models/presentation/model_detail_screen.dart';
 import 'package:pnehomesar/features/models/presentation/models_screen.dart';
 import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
+import 'package:pnehomesar/features/viewer/presentation/viewer_screen.dart';
 
 abstract final class AppRoutes {
   static const splash = '/';
@@ -15,6 +16,8 @@ abstract final class AppRoutes {
   static const settings = '/settings';
 
   static String model(int id) => '/models/$id';
+
+  static String viewer(int id) => '/models/$id/view';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -69,6 +72,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ? const ModelsScreen()
                   : ModelDetailScreen(modelId: id);
             },
+            routes: [
+              GoRoute(
+                path: 'view',
+                builder: (_, state) => ViewerScreen(
+                  modelId: int.parse(state.pathParameters['id']!),
+                  title: state.extra as String?,
+                ),
+              ),
+            ],
           ),
         ],
       ),

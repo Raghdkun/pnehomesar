@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pnehomesar/core/errors/app_failure.dart';
 import 'package:pnehomesar/features/auth/presentation/auth_controller.dart';
+import 'package:pnehomesar/features/models/data/downloads/model_library.dart';
 import 'package:pnehomesar/features/models/data/models_repository_impl.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
+import 'package:pnehomesar/features/models/presentation/download_controller.dart';
 
 part 'models_list_controller.freezed.dart';
 
@@ -40,12 +42,29 @@ class ModelsListController extends AsyncNotifier<ModelsListState> {
     try {
       final page = await repository.fetchPage(1);
 
-      return ModelsListState(items: page.items, hasMore: page.hasMore);
+      final state = ModelsListState(items: page.items, hasMore: page.hasMore);
+      await _pruneDownloads(state);
+
+      return state;
     } on NetworkFailure {
       final cached = await repository.cached();
       if (cached.isEmpty) rethrow;
 
       return ModelsListState(items: cached, offline: true);
+    }
+  }
+
+  /// Once the complete list is known, delete downloads of models that are
+  /// no longer in it: an admin unassigned, unpublished or deleted them.
+  Future<void> _pruneDownloads(ModelsListState list) async {
+    if (list.hasMore || list.offline) return;
+
+    final removed = await ref.read(modelLibraryProvider).retainOnly({
+      for (final model in list.items) model.id,
+    });
+
+    for (final id in removed) {
+      ref.invalidate(downloadControllerProvider(id));
     }
   }
 
@@ -90,15 +109,16 @@ class ModelsListController extends AsyncNotifier<ModelsListState> {
           .read(modelsRepositoryProvider)
           .fetchPage(current.page + 1);
 
-      state = AsyncData(
-        current.copyWith(
-          items: [...current.items, ...next.items],
-          page: next.currentPage,
-          hasMore: next.hasMore,
-          loadingMore: false,
-          loadMoreFailure: null,
-        ),
+      final updated = current.copyWith(
+        items: [...current.items, ...next.items],
+        page: next.currentPage,
+        hasMore: next.hasMore,
+        loadingMore: false,
+        loadMoreFailure: null,
       );
+
+      await _pruneDownloads(updated);
+      state = AsyncData(updated);
     } on AppFailure catch (failure) {
       state = AsyncData(
         current.copyWith(loadingMore: false, loadMoreFailure: failure),

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pnehomesar/core/config/env.dart';
 import 'package:pnehomesar/core/theme/app_theme.dart';
+import 'package:pnehomesar/core/widgets/formatters.dart';
 import 'package:pnehomesar/features/auth/presentation/auth_controller.dart';
-import 'package:pnehomesar/features/models/data/models_repository_impl.dart';
+import 'package:pnehomesar/features/models/data/downloads/local_data_cleaner.dart';
+import 'package:pnehomesar/features/models/presentation/download_controller.dart';
 
 final packageInfoProvider = FutureProvider<PackageInfo>(
   (ref) => PackageInfo.fromPlatform(),
@@ -36,9 +38,48 @@ class SettingsScreen extends ConsumerWidget {
 
     if (confirmed != true) return;
 
-    // The next person to sign in on this device must not see this list.
-    await ref.read(modelsRepositoryProvider).clearCache();
+    // Local data is cleared by the app when the session ends.
     await ref.read(authControllerProvider.notifier).signOut();
+  }
+
+  Future<void> _clearDownloads(
+    BuildContext context,
+    WidgetRef ref,
+    int bytes,
+  ) async {
+    final confirmed = await showAdaptiveDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        title: const Text('Clear downloaded models?'),
+        content: Text(
+          'This frees ${formatBytes(bytes)}. Your models stay assigned to '
+          'you and can be downloaded again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await ref.read(localDataCleanerProvider).clearDownloads();
+    ref
+      ..invalidate(downloadControllerProvider)
+      ..invalidate(downloadedBytesProvider);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Downloaded models cleared.')),
+      );
+    }
   }
 
   @override
@@ -46,6 +87,7 @@ class SettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final user = ref.watch(authControllerProvider).value;
     final info = ref.watch(packageInfoProvider).value;
+    final downloaded = ref.watch(downloadedBytesProvider).value;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -70,6 +112,20 @@ class SettingsScreen extends ConsumerWidget {
                 style: TextStyle(color: theme.colorScheme.error),
               ),
               onTap: () => _signOut(context, ref),
+            ),
+            const Divider(),
+            const _SectionLabel('Storage'),
+            ListTile(
+              key: const Key('settings-clear-downloads'),
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Clear downloaded models'),
+              subtitle: Text(switch (downloaded) {
+                null => 'Calculating',
+                0 => 'Nothing downloaded',
+                final int bytes => '${formatBytes(bytes)} on this device',
+              }),
+              enabled: (downloaded ?? 0) > 0,
+              onTap: () => _clearDownloads(context, ref, downloaded ?? 0),
             ),
             const Divider(),
             const _SectionLabel('About'),
