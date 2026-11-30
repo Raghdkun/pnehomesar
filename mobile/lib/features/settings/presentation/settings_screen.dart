@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -36,10 +38,35 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
 
-    // Local data is cleared by the app when the session ends.
-    await ref.read(authControllerProvider.notifier).signOut();
+    // Telling the server can take a few seconds on a poor connection.
+    // Show that something is happening and stop a second tap.
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(
+            child: CircularProgressIndicator.adaptive(
+              key: Key('settings-signing-out'),
+              semanticsLabel: 'Signing out',
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Local data is cleared by the app when the session ends. The router
+    // leaves this screen, and the progress dialog with it.
+    final navigator = Navigator.of(context, rootNavigator: true);
+
+    try {
+      await ref.read(authControllerProvider.notifier).signOut();
+    } finally {
+      if (navigator.mounted && navigator.canPop()) navigator.pop();
+    }
   }
 
   Future<void> _clearDownloads(

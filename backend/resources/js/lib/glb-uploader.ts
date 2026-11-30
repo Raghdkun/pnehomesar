@@ -60,6 +60,10 @@ class Interrupted extends Error {}
 const GLB_MAGIC = 'glTF';
 const SPEED_WINDOW_MS = 5000;
 const POLL_MS = 2000;
+/** A chunk request that sends nothing for this long is treated as dropped. */
+const STALL_MS = 60_000;
+/** Consecutive failed status checks (about a minute) before giving up on watching. */
+const MAX_POLL_ERRORS = 30;
 
 function xsrfToken(): string {
     const match = /(?:^|; )XSRF-TOKEN=([^;]+)/.exec(document.cookie);
@@ -152,6 +156,11 @@ export class GlbUploader {
 
         try {
             await this.validate(file);
+
+            if (run !== this.runId) {
+                return;
+            }
+
             this.set({ phase: 'hashing' });
 
             const checksum = await this.hash(file);
@@ -176,6 +185,10 @@ export class GlbUploader {
                 }),
             });
 
+            if (run !== this.runId) {
+                return;
+            }
+
             if (!response.ok) {
                 throw new FatalUploadError(
                     describeStatus(
@@ -185,7 +198,15 @@ export class GlbUploader {
                 );
             }
 
-            this.adopt((await response.json()) as UploadSession);
+            const session = (await response.json()) as UploadSession;
+
+            // Cancelled or restarted while the server was answering: this
+            // run must not touch the state of the one that replaced it.
+            if (run !== this.runId) {
+                return;
+            }
+
+            this.adopt(session);
             this.set({ resumedBytes: this.confirmedBytes });
 
             await this.transfer(run);
@@ -224,6 +245,10 @@ export class GlbUploader {
                 credentials: 'same-origin',
             });
 
+            if (run !== this.runId) {
+                return;
+            }
+
             if (!response.ok) {
                 throw new FatalUploadError(
                     describeStatus(
@@ -235,7 +260,13 @@ export class GlbUploader {
                 );
             }
 
-            this.adopt((await response.json()) as UploadSession);
+            const session = (await response.json()) as UploadSession;
+
+            if (run !== this.runId) {
+                return;
+            }
+
+            this.adopt(session);
             await this.transfer(run);
         } catch (error) {
             this.fail(run, error);
@@ -291,6 +322,7 @@ export class GlbUploader {
         this.runId++;
         this.abortInFlight();
         this.worker?.terminate();
+        this.worker = null;
     }
 
     private async validate(file: File): Promise<void> {
@@ -386,6 +418,10 @@ export class GlbUploader {
     private async transfer(run: number): Promise<void> {
         const session = this.session!;
 
+        if (run !== this.runId) {
+            return;
+        }
+
         if (session.status === 'uploading') {
             this.samples = [];
             this.set({ phase: 'uploading', error: null });
@@ -408,6 +444,10 @@ export class GlbUploader {
                 headers: jsonHeaders(),
                 credentials: 'same-origin',
             });
+
+            if (run !== this.runId) {
+                return;
+            }
 
             if (!response.ok) {
                 throw new FatalUploadError(
@@ -446,8 +486,11 @@ export class GlbUploader {
             try {
                 await this.sendWithRetry(index, run);
             } catch (error) {
-                // Put the chunk back so a resume sends it again.
-                this.pending.unshift(index);
+                // Put the chunk back so a resume sends it again, unless a
+                // newer run already owns the list.
+                if (run === this.runId) {
+                    this.pending.unshift(index);
+                }
 
                 if (error instanceof Interrupted) {
                     return;
@@ -513,15 +556,32 @@ export class GlbUploader {
             xhr.setRequestHeader('Content-Type', 'application/octet-stream');
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.setRequestHeader('X-XSRF-TOKEN', xsrfToken());
-            xhr.timeout = 120_000;
+
+            // No fixed time limit: a large chunk on a slow line may need
+            // many minutes. Only a request that stops moving is given up on.
+            let stalled = false;
+            let stallTimer: ReturnType<typeof setTimeout>;
+            const watchForStall = () => {
+                clearTimeout(stallTimer);
+                stallTimer = setTimeout(() => {
+                    stalled = true;
+                    xhr.abort();
+                }, STALL_MS);
+            };
 
             xhr.upload.onprogress = (event) => {
                 entry.loaded = event.loaded;
+                watchForStall();
                 this.reportProgress();
             };
 
             const settle = (outcome: () => void) => {
-                this.inFlight.delete(index);
+                clearTimeout(stallTimer);
+
+                if (this.inFlight.get(index) === entry) {
+                    this.inFlight.delete(index);
+                }
+
                 outcome();
             };
 
@@ -566,9 +626,12 @@ export class GlbUploader {
                 });
 
             xhr.onerror = () => settle(() => reject(new Error('network')));
-            xhr.ontimeout = () => settle(() => reject(new Error('timeout')));
-            xhr.onabort = () => settle(() => reject(new Interrupted()));
+            xhr.onabort = () =>
+                settle(() =>
+                    reject(stalled ? new Error('stalled') : new Interrupted()),
+                );
 
+            watchForStall();
             xhr.send(body);
         });
     }
@@ -607,6 +670,7 @@ export class GlbUploader {
 
     private async awaitProcessing(run: number): Promise<void> {
         const session = this.session!;
+        let errors = 0;
 
         for (;;) {
             if (run !== this.runId) {
@@ -619,8 +683,14 @@ export class GlbUploader {
                     credentials: 'same-origin',
                 });
 
+                if (run !== this.runId) {
+                    return;
+                }
+
                 if (response.ok) {
                     const current = (await response.json()) as UploadSession;
+
+                    errors = 0;
 
                     // The file is assembled and verified; the model stays in
                     // "processing" while its phone-sized copy is made.
@@ -653,12 +723,26 @@ export class GlbUploader {
                     throw new FatalUploadError(
                         'Your session has expired. The file is safely on the server and is still being processed. Sign in again to see the result.',
                     );
+                } else if (response.status === 404) {
+                    throw new FatalUploadError(
+                        'This upload no longer exists on the server. It may have been cancelled or deleted elsewhere.',
+                    );
+                } else {
+                    errors++;
                 }
             } catch (error) {
                 if (error instanceof FatalUploadError) {
                     throw error;
                 }
+
                 // A dropped poll is harmless: try again.
+                errors++;
+            }
+
+            if (errors >= MAX_POLL_ERRORS) {
+                throw new FatalUploadError(
+                    'Lost contact with the server while the file was being processed. The file itself was uploaded: open the model list to see the result.',
+                );
             }
 
             await sleep(POLL_MS);
@@ -678,9 +762,18 @@ export class GlbUploader {
             return;
         }
 
+        // End this run: other lanes must stop pulling chunks, and nothing
+        // still awaiting a response may change the state afterwards.
+        this.runId++;
         this.abortInFlight();
 
-        if (error instanceof ConnectionLostError) {
+        // fetch() rejects with a TypeError when the network is unreachable.
+        const offline = error instanceof TypeError;
+
+        if (
+            (error instanceof ConnectionLostError || offline) &&
+            this.session?.status === 'uploading'
+        ) {
             this.set({
                 phase: 'paused',
                 error: 'The connection kept failing. Nothing is lost: press Resume to continue from where it stopped.',
@@ -697,7 +790,9 @@ export class GlbUploader {
             error:
                 error instanceof FatalUploadError
                     ? error.message
-                    : 'Something went wrong while uploading. Select the file again to continue.',
+                    : offline
+                      ? 'The server could not be reached. Check your connection, then select the file again: parts already uploaded are kept.'
+                      : 'Something went wrong while uploading. Select the file again to continue.',
             bytesPerSecond: null,
             secondsLeft: null,
             retrying: false,

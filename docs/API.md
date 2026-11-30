@@ -54,6 +54,7 @@ Every non-2xx response has this shape. `errors` appears only for validation fail
 |---|---|---|
 | Login, per email address and IP | 5 per minute | `API_LOGIN_RATE_LIMIT` |
 | All other calls, per user | 120 per minute | `API_RATE_LIMIT` |
+| The signed file URL | not limited | |
 
 Limited responses carry `Retry-After`, `X-RateLimit-Limit` and `X-RateLimit-Remaining`. The signed file URL is not rate limited, so Range resumes are never throttled.
 
@@ -88,7 +89,7 @@ Failures: `401 invalid_credentials`, `403 account_inactive`, `422 validation_fai
 Notes:
 
 - Each login creates a separate token, so signing out on one device leaves the others signed in.
-- Tokens do not expire on a timer. They end when the user signs out, when an admin deactivates the user or resets their password (all of that user's tokens are deleted), or when the user is deleted.
+- Tokens do not expire on a timer. They end when the user signs out, when an admin deactivates the user, when the password changes by any route (an admin resets it, or the user changes or resets their own in the dashboard), or when the user is deleted. In each of those cases all of that user's tokens are deleted.
 - Admin accounts can sign in to the app as well, and see only models assigned to them.
 
 ## POST /auth/logout
@@ -145,7 +146,7 @@ Ordered by name. `200 OK`
 
 ## GET /models/{id}
 
-`200 OK` with `{ "data": { …same fields… } }`. `404 not_found` if the model is not assigned to the caller, not published, or deleted.
+`200 OK` with `{ "data": { …same fields… } }`. `404 not_found` if the model is not assigned to the caller, not published, or deleted. An `id` that is not a whole number of at most 15 digits is also `404`.
 
 ## GET /models/{id}/thumbnail
 

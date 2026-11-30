@@ -235,31 +235,80 @@ void main() {
     expect((await engine.temporaryFile(id)).existsSync(), isFalse);
   });
 
-  test(
-    'explains an expired link, a removed model and a dropped connection',
-    () async {
-      await open();
+  test('explains a removed model and a dropped connection', () async {
+    await open();
 
-      final expected = {
-        403: 'link expired',
-        404: 'no longer available',
-        null: 'Check your connection',
-      };
+    final expected = {
+      404: 'no longer available',
+      null: 'Check your connection',
+    };
 
-      for (final entry in expected.entries) {
-        await controller().start(model);
-        engine.fail(id, httpStatus: entry.key);
-        await settle();
-        await Future<void>.delayed(Duration.zero);
+    for (final entry in expected.entries) {
+      await controller().start(model);
+      engine.fail(id, httpStatus: entry.key);
+      await settle();
+      await Future<void>.delayed(Duration.zero);
 
-        expect(
-          (current() as DownloadFailed).message,
-          contains(entry.value),
-          reason: '${entry.key}',
-        );
-      }
-    },
-  );
+      expect(
+        (current() as DownloadFailed).message,
+        contains(entry.value),
+        reason: '${entry.key}',
+      );
+    }
+  });
+
+  test('an expired link is renewed once without asking the user', () async {
+    await open();
+    await controller().start(model);
+
+    engine.fail(id, httpStatus: 403);
+    await settle();
+    await Future<void>.delayed(Duration.zero);
+
+    // A new link was requested and the download is running again.
+    verify(() => repository.downloadLink(id)).called(2);
+    expect(engine.started, hasLength(2));
+    expect(current(), isA<Downloading>());
+
+    // If the fresh link is refused as well, stop and say so.
+    engine.fail(id, httpStatus: 403);
+    await settle();
+    await Future<void>.delayed(Duration.zero);
+
+    expect((current() as DownloadFailed).message, contains('link expired'));
+    expect(engine.started, hasLength(2));
+  });
+
+  test('never stays on "preparing" when the transfer cannot start', () async {
+    await open();
+    engine.startError = StateError('no storage access');
+
+    await controller().start(model);
+    await settle();
+
+    expect(
+      (current() as DownloadFailed).message,
+      contains('could not be started'),
+    );
+  });
+
+  test('a failed update leaves the stored version in use', () async {
+    await open();
+    await controller().start(model);
+    await engine.complete(id, bytes);
+    await settle();
+    final stored = current() as Downloaded;
+
+    await controller().start(model);
+    engine.fail(id);
+    await settle();
+    await Future<void>.delayed(Duration.zero);
+
+    final after = current() as Downloaded;
+    expect(after.path, stored.path);
+    expect(File(after.path).existsSync(), isTrue);
+    expect(after.notice, contains('did not finish'));
+  });
 
   test('a second start while one is running is ignored', () async {
     await open();

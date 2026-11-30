@@ -25,5 +25,9 @@ class ResetUserPassword implements ResetsUserPasswords
         $user->forceFill([
             'password' => $input['password'],
         ])->save();
+
+        // A reset is what someone does after losing a phone: every device
+        // must sign in again with the new password.
+        $user->tokens()->delete();
     }
 }

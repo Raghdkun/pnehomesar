@@ -4,6 +4,7 @@ namespace App\Actions\Uploads;
 
 use App\Enums\HomeModelStatus;
 use App\Enums\UploadSessionStatus;
+use App\Exceptions\UploadException;
 use App\Models\HomeModel;
 use App\Models\UploadSession;
 use App\Models\User;
@@ -37,6 +38,16 @@ class StartUpload
 
         if ($existing !== null) {
             return $existing;
+        }
+
+        $open = UploadSession::query()
+            ->whereBelongsTo($admin)
+            ->where('status', UploadSessionStatus::Uploading)
+            ->where('expires_at', '>', now())
+            ->count();
+
+        if ($open >= config('uploads.max_open_sessions')) {
+            throw UploadException::conflict('You have too many unfinished uploads. Finish or cancel one, then try again.');
         }
 
         return DB::transaction(function () use ($admin, $data, $replacing): UploadSession {

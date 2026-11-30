@@ -64,6 +64,10 @@ sealed class DownloadState with _$DownloadState {
     /// Checksum of the stored file. When the server's differs, the model
     /// was replaced and an update is available.
     required String checksumSha256,
+
+    /// Set when an update was tried and failed: the stored copy is still
+    /// here and usable, and this says what went wrong.
+    String? notice,
   }) = Downloaded;
 
   const factory DownloadState.failed({required String message}) =

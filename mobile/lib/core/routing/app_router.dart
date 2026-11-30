@@ -80,7 +80,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'ar/:mode',
                 builder: (_, state) => ArScreen(
-                  modelId: int.parse(state.pathParameters['id']!),
+                  modelId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
                   mode: state.pathParameters['mode'] == 'life-size'
                       ? ArMode.lifeSize
                       : ArMode.tabletop,
@@ -90,7 +90,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'view',
                 builder: (_, state) => ViewerScreen(
-                  modelId: int.parse(state.pathParameters['id']!),
+                  modelId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
                   title: state.extra as String?,
                 ),
               ),

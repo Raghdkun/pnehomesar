@@ -43,6 +43,13 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        // Still no answer: say "not known yet" (null) rather than "no", so
+        // the app asks again instead of hiding AR for the whole run.
+        if (availability.isTransient) {
+            result.success(null)
+            return
+        }
+
         // "Supported" includes devices that still need to install or update
         // Google Play Services for AR; the AR view prompts for that itself.
         result.success(availability.isSupported)

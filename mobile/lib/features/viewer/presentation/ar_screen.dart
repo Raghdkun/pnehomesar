@@ -65,6 +65,9 @@ class _ArScreenState extends ConsumerState<ArScreen>
   ArSurfacePoint? _surface;
   String? _sessionError;
 
+  /// The scene reported that the model being placed could not be loaded.
+  bool _loadFailed = false;
+
   // Values at the start of a pinch or twist gesture.
   double _gestureScale = 1;
   double _gestureRotation = 0;
@@ -107,6 +110,12 @@ class _ArScreenState extends ConsumerState<ArScreen>
   void _onSession(ArSession session) {
     _session = session;
     _events = session.events.listen(_onEvent);
+
+    // Without tracking updates there is nothing to wait for: go straight
+    // to inviting a tap instead of asking the user to keep scanning forever.
+    if (!session.reportsTracking && mounted) {
+      setState(() => _tracking = ArTracking.normal);
+    }
   }
 
   void _onEvent(ArEvent event) {
@@ -117,6 +126,15 @@ class _ArScreenState extends ConsumerState<ArScreen>
         if (_stage == _Stage.scanning) unawaited(_place(surface));
       case ArTrackingChanged(:final tracking):
         setState(() => _tracking = tracking);
+      case ArModelLoadFailed():
+        _loadFailed = true;
+
+        // Already shown as placed (Android loads in the background): take
+        // it back. While still placing, _place picks the flag up.
+        if (_stage == _Stage.placed) {
+          unawaited(_session?.removeModel());
+          setState(() => _stage = _Stage.failed);
+        }
       case ArSessionFailed(:final message):
         setState(() => _sessionError = message);
     }
@@ -144,6 +162,7 @@ class _ArScreenState extends ConsumerState<ArScreen>
 
     if (session == null || path == null) return;
 
+    _loadFailed = false;
     setState(() => _stage = _Stage.placing);
 
     GlbInfo? info;
@@ -166,7 +185,7 @@ class _ArScreenState extends ConsumerState<ArScreen>
       _surface = surface;
       _placement = placement;
       _initialPlacement ??= _initial(info);
-      _stage = placed ? _Stage.placed : _Stage.failed;
+      _stage = placed && !_loadFailed ? _Stage.placed : _Stage.failed;
     });
   }
 

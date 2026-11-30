@@ -41,6 +41,14 @@ class AppServiceProvider extends ServiceProvider
 
         Route::model('model', HomeModel::class);
         Route::model('upload', UploadSession::class);
+
+        // PostgreSQL raises an error, not "no rows", when asked for the row
+        // whose bigint ID is "abc". Anything that is not a plausible ID is
+        // turned away as 404 before a query is made.
+        Route::pattern('model', '[0-9]{1,15}');
+        Route::pattern('user', '[0-9]{1,15}');
+        Route::pattern('index', '[0-9]{1,9}');
+        Route::pattern('upload', '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}');
     }
 
     /**

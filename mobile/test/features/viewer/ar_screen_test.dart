@@ -327,6 +327,31 @@ void main() {
     expect(hint(tester), contains('Pinch to resize'));
   });
 
+  testWidgets('invites a tap at once where tracking is never reported (iOS)', (
+    tester,
+  ) async {
+    ar.session.reportsTracking = false;
+    await pump(tester);
+
+    expect(hint(tester), contains('Tap a table or the floor'));
+  });
+
+  testWidgets('takes the model back when it fails to load after being '
+      'reported as placed (Android)', (tester) async {
+    await pump(tester);
+    await place(tester);
+
+    expect(hint(tester), contains('Pinch to resize'));
+
+    ar.session.emit(const ArModelLoadFailed());
+    await tester.pump();
+
+    expect(hint(tester), contains('could not be shown in AR'));
+    expect(ar.session.removals, greaterThan(0));
+    expect(find.byKey(const Key('ar-retry')), findsOneWidget);
+    expect(find.byKey(const Key('ar-gestures')), findsNothing);
+  });
+
   testWidgets('a second tap while placed does not place a second model', (
     tester,
   ) async {

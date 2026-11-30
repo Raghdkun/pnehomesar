@@ -44,6 +44,12 @@ class DownloadController extends AsyncNotifier<DownloadState> {
   String? _expectedChecksum;
   bool _verifying = false;
 
+  /// Name for the system download notification, kept for automatic restarts.
+  String? _displayName;
+
+  /// An expired link is renewed automatically, once per download.
+  bool _renewedLink = false;
+
   TransferEngine get _engine => ref.read(transferEngineProvider);
   ModelLibrary get _library => ref.read(modelLibraryProvider);
 
@@ -82,12 +88,28 @@ class DownloadController extends AsyncNotifier<DownloadState> {
     }
   }
 
-  Future<DownloadState> _downloaded(DownloadedModel stored) async =>
-      DownloadState.downloaded(
-        path: await _library.pathOf(stored),
-        size: stored.size,
-        checksumSha256: stored.checksumSha256,
-      );
+  Future<DownloadState> _downloaded(
+    DownloadedModel stored, {
+    String? notice,
+  }) async => DownloadState.downloaded(
+    path: await _library.pathOf(stored),
+    size: stored.size,
+    checksumSha256: stored.checksumSha256,
+    notice: notice,
+  );
+
+  /// A download that did not work out. If an earlier version of the model
+  /// is still stored (this was an update), that copy stays usable and the
+  /// problem is shown beside it instead of replacing it.
+  Future<void> _failWith(String message) async {
+    final stored = await _library.find(modelId);
+
+    state = AsyncData(
+      stored == null
+          ? DownloadState.failed(message: message)
+          : await _downloaded(stored, notice: message),
+    );
+  }
 
   /// Facts for the confirmation shown before starting.
   Future<DownloadPreflight> preflight(HomeModel model) async {
@@ -111,6 +133,13 @@ class DownloadController extends AsyncNotifier<DownloadState> {
       return;
     }
 
+    _displayName = model.name;
+    _renewedLink = false;
+
+    await _begin();
+  }
+
+  Future<void> _begin() async {
     state = const AsyncData(DownloadState.preparing());
 
     try {
@@ -120,12 +149,9 @@ class DownloadController extends AsyncNotifier<DownloadState> {
       final free = await ref.read(deviceConditionsProvider).freeBytes();
 
       if (free != null && free < link.size + kStorageHeadroomBytes) {
-        state = const AsyncData(
-          DownloadState.failed(
-            message:
-                'There is not enough free storage on this device for this '
-                'model. Free up some space and try again.',
-          ),
+        await _failWith(
+          'There is not enough free storage on this device for this '
+          'model. Free up some space and try again.',
         );
         return;
       }
@@ -136,7 +162,7 @@ class DownloadController extends AsyncNotifier<DownloadState> {
         modelId: modelId,
         url: link.url,
         checksumSha256: link.checksumSha256,
-        displayName: model.name,
+        displayName: _displayName ?? 'Model',
       );
 
       // The engine may already have reported progress or a failure.
@@ -144,7 +170,11 @@ class DownloadController extends AsyncNotifier<DownloadState> {
         state = const AsyncData(DownloadState.downloading(progress: 0));
       }
     } on AppFailure catch (failure) {
-      state = AsyncData(DownloadState.failed(message: failure.message));
+      await _failWith(failure.message);
+    } on Object {
+      // The transfer plugin itself refused (no storage access, and so on).
+      // Never leave the screen stuck on "Preparing".
+      await _failWith('The download could not be started. Please try again.');
     }
   }
 
@@ -226,19 +256,24 @@ class DownloadController extends AsyncNotifier<DownloadState> {
   Future<void> _fail(TransferEvent event) async {
     await _engine.cancel(modelId);
 
-    state = AsyncData(
-      DownloadState.failed(
-        message: switch (event.httpStatus) {
-          403 => 'The download link expired. Please start the download again.',
-          404 =>
-            'This model is no longer available. It may have been removed or '
-                'unassigned.',
-          _ =>
-            'The download did not finish. Check your connection and try '
-                'again.',
-        },
-      ),
-    );
+    // Links last two hours. One that ran out (a long pause, a slow line) is
+    // replaced without bothering the user; the download starts over, because
+    // the transfer plugin cannot continue a partial file from a new address.
+    if (event.httpStatus == 403 && !_renewedLink) {
+      _renewedLink = true;
+      await _begin();
+      return;
+    }
+
+    await _failWith(switch (event.httpStatus) {
+      403 => 'The download link expired. Please start the download again.',
+      404 =>
+        'This model is no longer available. It may have been removed or '
+            'unassigned.',
+      _ =>
+        'The download did not finish. Check your connection and try '
+            'again.',
+    });
   }
 
   /// Check the finished file against the server's checksum before trusting
@@ -261,12 +296,9 @@ class DownloadController extends AsyncNotifier<DownloadState> {
 
       if (actual != expected) {
         await _engine.cancel(modelId);
-        state = const AsyncData(
-          DownloadState.failed(
-            message:
-                'The downloaded file was damaged in transit. Please download '
-                'it again.',
-          ),
+        await _failWith(
+          'The downloaded file was damaged in transit. Please download '
+          'it again.',
         );
         return;
       }
@@ -281,12 +313,9 @@ class DownloadController extends AsyncNotifier<DownloadState> {
       state = AsyncData(await _downloaded(stored));
     } on Object {
       await _engine.cancel(modelId);
-      state = const AsyncData(
-        DownloadState.failed(
-          message:
-              'The downloaded file could not be saved. Please download it '
-              'again.',
-        ),
+      await _failWith(
+        'The downloaded file could not be saved. Please download it '
+        'again.',
       );
     } finally {
       _verifying = false;

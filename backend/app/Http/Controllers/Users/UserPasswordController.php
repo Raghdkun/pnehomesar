@@ -18,7 +18,11 @@ class UserPasswordController extends Controller
     {
         $user->update(['password' => $request->validated('password')]);
 
-        if ($request->user()->isNot($user)) {
+        // Sign the account out of the app everywhere. An admin resetting
+        // their own password keeps the dashboard session they are using.
+        if ($request->user()->is($user)) {
+            $user->tokens()->delete();
+        } else {
             $access->revokeAccess($user);
         }
 

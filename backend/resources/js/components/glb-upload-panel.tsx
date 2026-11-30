@@ -10,6 +10,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useGlbUpload } from '@/hooks/use-glb-upload';
@@ -27,6 +28,7 @@ export function GlbUploadPanel({
     homeModelId,
     modelName,
     onDone,
+    onBusyChange,
     doneActions,
 }: {
     config: UploadConfig;
@@ -34,6 +36,8 @@ export function GlbUploadPanel({
     /** Name for a new model. Ignored when replacing a file. */
     modelName?: string;
     onDone?: (modelId: number) => void;
+    /** True from the moment a file is chosen until it is ready or given up. */
+    onBusyChange?: (busy: boolean) => void;
     doneActions?: (modelId: number, reset: () => void) => ReactNode;
 }) {
     const { state, uploader } = useGlbUpload(config);
@@ -64,6 +68,11 @@ export function GlbUploadPanel({
     };
 
     const picking = ['idle', 'cancelled', 'failed'].includes(state.phase);
+    const busy = !picking && state.phase !== 'done';
+
+    useEffect(() => {
+        onBusyChange?.(busy);
+    }, [busy, onBusyChange]);
 
     return (
         <div className="space-y-4">
@@ -195,7 +204,9 @@ function Progress({
                     role="status"
                     aria-live="polite"
                 >
-                    {(state.phase === 'processing' || hashing) && <Spinner />}
+                    {(state.phase === 'processing' || hashing) && (
+                        <Spinner role="presentation" aria-label={undefined} />
+                    )}
                     {state.phase === 'done' && (
                         <CircleCheck
                             aria-hidden
@@ -333,23 +344,44 @@ function Progress({
             )}
 
             <div className="flex flex-wrap gap-2">
-                {state.phase === 'uploading' && (
-                    <Button variant="outline" onClick={onPause}>
-                        <Pause aria-hidden />
-                        Pause
+                {/* One button for both, so keyboard focus stays on it
+                    when Pause turns into Resume. */}
+                {(state.phase === 'uploading' || state.phase === 'paused') && (
+                    <Button
+                        variant={
+                            state.phase === 'paused' ? 'default' : 'outline'
+                        }
+                        onClick={state.phase === 'paused' ? onResume : onPause}
+                    >
+                        {state.phase === 'paused' ? (
+                            <Play aria-hidden />
+                        ) : (
+                            <Pause aria-hidden />
+                        )}
+                        {state.phase === 'paused' ? 'Resume' : 'Pause'}
                     </Button>
                 )}
-                {state.phase === 'paused' && (
-                    <Button onClick={onResume}>
-                        <Play aria-hidden />
-                        Resume
-                    </Button>
-                )}
-                {['hashing', 'uploading', 'paused'].includes(state.phase) && (
+                {state.phase === 'hashing' && (
                     <Button variant="ghost" onClick={onCancel}>
                         <X aria-hidden />
                         Cancel upload
                     </Button>
+                )}
+                {(state.phase === 'uploading' || state.phase === 'paused') && (
+                    <ConfirmDialog
+                        trigger={
+                            <Button variant="ghost">
+                                <X aria-hidden />
+                                Cancel upload
+                            </Button>
+                        }
+                        title="Cancel this upload?"
+                        description={`The ${formatBytes(state.uploadedBytes)} already sent will be deleted from the server. To stop for now and continue later, use Pause instead.`}
+                        confirmLabel="Cancel upload"
+                        cancelLabel="Keep uploading"
+                        destructive
+                        onConfirm={onCancel}
+                    />
                 )}
                 {children}
             </div>

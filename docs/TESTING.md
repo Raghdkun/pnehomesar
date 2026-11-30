@@ -4,9 +4,10 @@
 
 | Suite | Command (from) | Covers |
 |---|---|---|
-| Backend | `composer test` (`backend/`) | Pint, Larastan, 247 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads |
+| Backend | `composer test` (`backend/`) | Pint, Larastan, 273 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
 | Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
-| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 138 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
+| Dashboard, in a browser | `npm run test:e2e` (`backend/`) | 17 Playwright tests on the real pages: sign-in, access rules, create user, chunked upload, publish, assign, list search, confirmations, delete, and the mobile API seen from outside |
+| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 148 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
 | Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
 
 The backend tests need the `postgres` dev container running.
@@ -86,6 +87,7 @@ Do every section on **both** the iPhone and the Android phone. Record the device
 - [ ] Start a large download, turn on airplane mode for 20 seconds, turn it off: the download recovers.
 - [ ] **Android:** a download notification with progress appears. (Allow notifications when asked.)
 - [ ] After completion the model shows "Downloaded" and opens with no connection.
+- [ ] Pause a download, wait more than two hours, resume: it starts again from zero by itself and finishes, without an error. (The link had expired; see known limitations.)
 - [ ] "Remove" frees the space. Settings shows the total and "Clear downloaded models" empties it.
 - [ ] Sign out and sign in as a different user: none of the first user's downloads remain.
 
@@ -108,13 +110,14 @@ Do every section on **both** the iPhone and the Android phone. Record the device
 ### 5. AR tabletop
 
 - [ ] Open "AR tabletop". The camera image appears.
-- [ ] The hint asks you to move the phone. Moving it slowly over a table, dots or a grid appear on the surface.
-- [ ] The hint changes to "Tap a table or the floor…".
+- [ ] **Android:** the hint asks you to move the phone. Moving it slowly over a table, dots or a grid appear on the surface, and the hint changes to "Tap a table or the floor…".
+- [ ] **iPhone:** the hint says "Tap a table or the floor…" from the start (the AR plugin does not report tracking quality on iOS). Dots still appear on surfaces as you move the phone.
 - [ ] Tap the surface: after a moment the model appears **on the table**, about 40 cm wide, sitting on the surface rather than floating or sunk into it.
 - [ ] The model is centred on where you tapped, not offset to one side.
 - [ ] The scale label reads something sensible, for example "Scale 1:50" for a 20 m house.
 - [ ] **Walk all the way around the table.** The model stays fixed to the table and you see every side.
 - [ ] Lean in close: detail holds up, the model does not jitter badly.
+- [ ] Colours look natural, not washed out or far too bright. Unreal exports contain the level's lamps; if a model that looks right in the 3D view is almost white in AR, the AR renderer is using them. Report it: the fix is to strip lights from the phone copy on the server.
 - [ ] Pinch: the model grows and shrinks, and the scale label follows.
 - [ ] Twist with two fingers: the model turns about its centre.
 - [ ] "Reset" returns it to the starting size and angle.
@@ -139,6 +142,7 @@ Stand where you have room.
 ### 7. Failure handling
 
 - [ ] Upload a large export in the dashboard: it shows "Optimising for phones", then "Optimised for phones" with both sizes. The app lists the smaller size.
+- [ ] With a model that is within the limits but still too heavy for the phone (if you find one): the app shows "The model could not be shown in AR" with "Try again" and "Back", and no raw technical message appears at the bottom of the screen.
 - [ ] Open AR with a model over the AR limit: the app says "Too detailed for AR" and stays open.
 - [ ] Open the 3D view with a model over 600 MB: the app says "Too large to display" and stays open.
 - [ ] Lock the phone during AR and unlock it: the app resumes or recovers; it does not show a frozen image forever.
@@ -156,7 +160,10 @@ Stand where you have room.
 - **The AR plugin is a small project** with one main maintainer. All AR code that touches it is in one file, `mobile/lib/features/viewer/data/ar_flutter_plugin_viewer_service.dart`, behind the `ArViewerService` interface.
 - **Two copies of the Filament engine** ship on Android (one inside the 3D viewer, one inside the AR plugin). They compile together; whether they coexist at runtime has not been tested.
 - **Android out-of-memory is fatal.** The AR plugin reads the file into the Java heap, which is far smaller than the phone's total memory. An oversized model closes the app; the size limits above exist to prevent that.
-- **Expired download links.** A download paused for longer than the link's lifetime (2 hours) restarts from zero when resumed.
+- **Expired download links.** A download paused for longer than the link's lifetime (2 hours) gets a new link automatically, but restarts from zero: the download plugin cannot continue a partial file from a new address. Raise `API_DOWNLOAD_URL_TTL` on the server if this happens in practice.
+- **AR errors are caught indirectly.** The AR plugin reports a model that failed to load only by showing its own on-screen message. The app intercepts that message and shows its own screen instead. This is covered by tests but has never run against the real plugin on a device.
+- **First launch on Android.** Whether the phone supports AR is asked once per app run. If Google Play has not answered after about 11 seconds (first launch, no network), the AR buttons stay hidden until the app is restarted.
+- **Embedded lights.** The dashboard preview ignores light sources saved in the file (Unreal lamps made it almost white). The app's 3D view showed the same file correctly. AR on a device is unknown; see the tabletop checklist.
 
 ## Reporting results
 

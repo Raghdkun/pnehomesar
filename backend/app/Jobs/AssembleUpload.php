@@ -83,7 +83,13 @@ class AssembleUpload implements ShouldBeUnique, ShouldQueue
 
         $model = $session->homeModel;
         $previousPath = $model->file_path;
-        $newPath = $files->storeGlb($model, $assembled);
+        try {
+            $newPath = $files->storeGlb($model, $assembled);
+        } catch (Throwable $exception) {
+            @unlink($assembled);
+
+            throw $exception;
+        }
 
         $previousOptimized = $model->optimized_path;
 

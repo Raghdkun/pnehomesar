@@ -287,9 +287,17 @@ class DownloadSection extends ConsumerWidget {
           hint: 'Large models take a moment to verify.',
           showProgress: true,
         ),
-        Downloaded(:final checksumSha256, :final path) => Column(
+        Downloaded(:final checksumSha256, :final path, :final notice) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (notice != null) ...[
+              _Notice(
+                key: const Key('download-notice'),
+                icon: Icons.error_outline_rounded,
+                text: '$notice The version already on this device still works.',
+              ),
+              const SizedBox(height: Gaps.md),
+            ],
             if (model.checksumSha256 != null &&
                 model.checksumSha256 != checksumSha256) ...[
               _Notice(
@@ -478,7 +486,12 @@ class _Panel extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text, this.action});
+  const _Notice({
+    required this.icon,
+    required this.text,
+    this.action,
+    super.key,
+  });
 
   final IconData icon;
   final String text;

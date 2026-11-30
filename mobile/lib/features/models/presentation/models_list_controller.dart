@@ -43,7 +43,7 @@ class ModelsListController extends AsyncNotifier<ModelsListState> {
       final page = await repository.fetchPage(1);
 
       final state = ModelsListState(items: page.items, hasMore: page.hasMore);
-      await _pruneDownloads(state);
+      await _pruneDownloads(state, total: page.total);
 
       return state;
     } on NetworkFailure {
@@ -56,8 +56,16 @@ class ModelsListController extends AsyncNotifier<ModelsListState> {
 
   /// Once the complete list is known, delete downloads of models that are
   /// no longer in it: an admin unassigned, unpublished or deleted them.
-  Future<void> _pruneDownloads(ModelsListState list) async {
-    if (list.hasMore || list.offline) return;
+  ///
+  /// Only when every model the server counted is in hand. If the list
+  /// changed between two page requests, a model can be missing from what
+  /// was fetched without having been taken away; deleting a download on
+  /// that evidence would be wrong, and the next refresh settles it.
+  Future<void> _pruneDownloads(
+    ModelsListState list, {
+    required int total,
+  }) async {
+    if (list.hasMore || list.offline || list.items.length != total) return;
 
     final removed = await ref.read(modelLibraryProvider).retainOnly({
       for (final model in list.items) model.id,
@@ -109,15 +117,22 @@ class ModelsListController extends AsyncNotifier<ModelsListState> {
           .read(modelsRepositoryProvider)
           .fetchPage(current.page + 1);
 
+      // A model added on the server between two requests shifts the pages,
+      // so the same model can arrive twice.
+      final known = {for (final model in current.items) model.id};
+
       final updated = current.copyWith(
-        items: [...current.items, ...next.items],
+        items: [
+          ...current.items,
+          ...next.items.where((model) => known.add(model.id)),
+        ],
         page: next.currentPage,
         hasMore: next.hasMore,
         loadingMore: false,
         loadMoreFailure: null,
       );
 
-      await _pruneDownloads(updated);
+      await _pruneDownloads(updated, total: next.total);
       state = AsyncData(updated);
     } on AppFailure catch (failure) {
       state = AsyncData(

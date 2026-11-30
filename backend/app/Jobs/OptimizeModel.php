@@ -60,7 +60,8 @@ class OptimizeModel implements ShouldBeUnique, ShouldQueue
         }
 
         $input = $files->localPath((string) $model->file_path);
-        $output = tempnam(sys_get_temp_dir(), 'opt-').'.glb';
+        $base = (string) tempnam(sys_get_temp_dir(), 'opt-');
+        $output = $base.'.glb';
 
         try {
             $optimizer->optimize($input->path, $output);
@@ -104,6 +105,7 @@ class OptimizeModel implements ShouldBeUnique, ShouldQueue
             Log::warning('Model optimisation failed', ['model' => $model->id, 'error' => $exception->getMessage()]);
             $this->finish($model, OptimizationStatus::Failed, error: $exception->getMessage());
         } finally {
+            @unlink($base);
             $input->cleanup();
         }
     }
@@ -131,6 +133,12 @@ class OptimizeModel implements ShouldBeUnique, ShouldQueue
      */
     private function finish(HomeModel $model, OptimizationStatus $status, array $attributes = [], ?string $error = null): void
     {
+        // The file may have been replaced while this ran. The new file has
+        // its own optimisation run; this one must not touch the model.
+        if ($model->refresh()->checksum_sha256 !== $this->forChecksum) {
+            return;
+        }
+
         $model->forceFill([
             'optimization_status' => $status,
             'optimization_error' => $error === null ? null : mb_substr($error, 0, 500),

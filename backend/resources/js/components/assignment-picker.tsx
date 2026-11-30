@@ -39,6 +39,17 @@ export function AssignmentPicker({
     const [selected, setSelected] = useState(() => new Set(selectedIds));
     const [query, setQuery] = useState('');
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    // After a save the server sends the new list. Adopt it here instead of
+    // remounting the whole picker, which would throw keyboard focus away.
+    const savedKey = selectedIds.join(',');
+    const [adoptedKey, setAdoptedKey] = useState(savedKey);
+
+    if (savedKey !== adoptedKey) {
+        setAdoptedKey(savedKey);
+        setSelected(new Set(selectedIds));
+    }
 
     const saved = useMemo(() => new Set(selectedIds), [selectedIds]);
     const dirty =
@@ -73,7 +84,15 @@ export function AssignmentPicker({
             { [field]: [...selected] },
             {
                 preserveScroll: true,
-                onStart: () => setSaving(true),
+                onStart: () => {
+                    setSaving(true);
+                    setError(null);
+                },
+                onError: (errors) =>
+                    setError(
+                        Object.values(errors)[0] ??
+                            'The assignments could not be saved. Try again.',
+                    ),
                 onFinish: () => setSaving(false),
             },
         );
@@ -144,6 +163,12 @@ export function AssignmentPicker({
                     </li>
                 )}
             </ul>
+
+            {error && (
+                <p className="text-sm text-destructive" role="alert">
+                    {error}
+                </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-3">
                 <Button onClick={save} disabled={!dirty || saving}>

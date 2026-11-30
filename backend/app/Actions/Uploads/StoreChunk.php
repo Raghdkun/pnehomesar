@@ -74,8 +74,16 @@ class StoreChunk
     private function markReceived(UploadSession $session, int $index): UploadSession
     {
         return DB::transaction(function () use ($session, $index): UploadSession {
-            /** @var UploadSession $locked */
-            $locked = UploadSession::query()->lockForUpdate()->findOrFail($session->id);
+            $locked = UploadSession::query()->lockForUpdate()->find($session->id);
+
+            // The upload was cancelled, finished or pruned while this chunk
+            // was in flight. Remove what was just written so nothing is left
+            // behind, and never overwrite a chunk during assembly.
+            if (! $locked instanceof UploadSession || ! $locked->status->isOpen()) {
+                Storage::disk(config('uploads.disks.chunks'))->delete($session->chunkPath($index));
+
+                throw UploadException::conflict('This upload is no longer accepting chunks.');
+            }
 
             $received = array_values(array_unique([...$locked->received_chunks, $index]));
             sort($received);

@@ -42,6 +42,9 @@ class SecurityController extends Controller
             'password' => $request->password,
         ]);
 
+        // The mobile app must sign in again with the new password.
+        $request->user()->tokens()->delete();
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 
         return back();

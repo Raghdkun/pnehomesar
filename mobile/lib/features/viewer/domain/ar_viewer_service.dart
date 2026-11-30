@@ -34,6 +34,13 @@ final class ArTrackingChanged extends ArEvent {
   final ArTracking tracking;
 }
 
+/// The model could not be loaded into the scene, reported after
+/// [ArSession.placeModel] was called (possibly after it returned true:
+/// Android loads in the background).
+final class ArModelLoadFailed extends ArEvent {
+  const ArModelLoadFailed();
+}
+
 /// The AR session itself failed (camera taken by another app, and so on).
 final class ArSessionFailed extends ArEvent {
   const ArSessionFailed(this.message);
@@ -82,6 +89,10 @@ class ArPlacement {
 /// One running AR view. Created by the view, owned by the screen.
 abstract interface class ArSession {
   Stream<ArEvent> get events;
+
+  /// Whether [ArTrackingChanged] events will ever arrive. Where they do
+  /// not, the screen must not wait for one before inviting a tap.
+  bool get reportsTracking;
 
   /// Load the GLB at [filePath] and anchor it to [surface]. Returns false
   /// when the model could not be loaded.

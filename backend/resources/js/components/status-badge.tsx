@@ -21,7 +21,7 @@ const STATUS: Record<
     draft: {
         label: 'Draft',
         icon: CircleDashed,
-        className: 'border-border bg-muted text-muted-foreground',
+        className: 'border-border bg-muted text-foreground/80',
     },
     processing: {
         label: 'Processing',
@@ -61,7 +61,7 @@ export function ActiveBadge({ active }: { active: boolean }) {
             className={
                 active
                     ? 'border-emerald-600/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                    : 'border-border bg-muted text-muted-foreground'
+                    : 'border-border bg-muted text-foreground/80'
             }
         >
             {active ? 'Active' : 'Deactivated'}

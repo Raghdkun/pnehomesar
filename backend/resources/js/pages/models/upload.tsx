@@ -14,6 +14,7 @@ export default function ModelsUpload({
     uploadConfig: UploadConfig;
 }) {
     const [name, setName] = useState('');
+    const [uploading, setUploading] = useState(false);
 
     return (
         <>
@@ -33,6 +34,7 @@ export default function ModelsUpload({
                             value={name}
                             onChange={(event) => setName(event.target.value)}
                             maxLength={255}
+                            readOnly={uploading}
                             placeholder="Cedar Villa"
                             aria-describedby="model-name-hint"
                         />
@@ -40,14 +42,16 @@ export default function ModelsUpload({
                             id="model-name-hint"
                             className="text-sm text-muted-foreground"
                         >
-                            Optional. Left empty, the file name is used. You can
-                            change it later.
+                            {uploading
+                                ? 'The name was sent with the file. You can change it on the model page afterwards.'
+                                : 'Optional. Left empty, the file name is used. You can change it later.'}
                         </p>
                     </div>
 
                     <GlbUploadPanel
                         config={uploadConfig}
                         modelName={name.trim() === '' ? undefined : name.trim()}
+                        onBusyChange={setUploading}
                         doneActions={(modelId, reset) => (
                             <>
                                 <Button asChild>

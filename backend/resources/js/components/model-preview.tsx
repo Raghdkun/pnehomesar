@@ -26,6 +26,9 @@ export function ModelPreview({
     const [stage, setStage] = useState<Stage>(heavy ? 'idle' : 'loading');
     const [progress, setProgress] = useState(0);
     const [libraryReady, setLibraryReady] = useState(false);
+    // Bumped by "Try again": a new element is the only way to make the
+    // viewer fetch the same URL again.
+    const [attempt, setAttempt] = useState(0);
     const viewer = useRef<HTMLElement>(null);
 
     useEffect(() => {
@@ -51,7 +54,10 @@ export function ModelPreview({
             return;
         }
 
-        const onLoad = () => setStage('ready');
+        const onLoad = () => {
+            muteEmbeddedLights(element);
+            setStage('ready');
+        };
         const onError = () => setStage('error');
         const onProgress = (event: Event) =>
             setProgress(
@@ -68,12 +74,13 @@ export function ModelPreview({
             element.removeEventListener('error', onError);
             element.removeEventListener('progress', onProgress);
         };
-    }, [libraryReady]);
+    }, [libraryReady, attempt]);
 
     return (
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border bg-muted/40 sm:aspect-video">
             {libraryReady && stage !== 'idle' && (
                 <model-viewer
+                    key={attempt}
                     ref={viewer}
                     src={src}
                     alt={`3D preview of ${name}`}
@@ -105,7 +112,11 @@ export function ModelPreview({
 
             {stage === 'loading' && (
                 <Overlay>
-                    <Spinner className="size-6" />
+                    <Spinner
+                        className="size-6"
+                        role="presentation"
+                        aria-label={undefined}
+                    />
                     <p className="text-sm text-muted-foreground" role="status">
                         Loading preview
                         {progress > 0
@@ -130,6 +141,7 @@ export function ModelPreview({
                         variant="outline"
                         onClick={() => {
                             setProgress(0);
+                            setAttempt((current) => current + 1);
                             setStage('loading');
                         }}
                     >
@@ -145,6 +157,41 @@ export function ModelPreview({
             )}
         </div>
     );
+}
+
+type SceneObject = { isLight?: boolean; visible: boolean };
+type ViewerScene = {
+    traverse: (visit: (object: SceneObject) => void) => void;
+    queueRender?: () => void;
+};
+
+/**
+ * Unreal exports include the level's lamps, with brightness in physical
+ * units. The viewer adds them to its own lighting and the model turns
+ * almost white. The viewer has no setting for this, so its scene is reached
+ * directly; if a future version changes its internals this quietly does
+ * nothing and the preview is merely too bright again.
+ */
+function muteEmbeddedLights(element: HTMLElement): void {
+    try {
+        const key = Object.getOwnPropertySymbols(element).find(
+            (symbol) => symbol.description === 'scene',
+        );
+        const scene = key
+            ? (element as unknown as Record<symbol, ViewerScene | undefined>)[
+                  key
+              ]
+            : undefined;
+
+        scene?.traverse((object) => {
+            if (object.isLight) {
+                object.visible = false;
+            }
+        });
+        scene?.queueRender?.();
+    } catch {
+        // Preview only: never let this break the page.
+    }
 }
 
 function Overlay({ children }: { children: React.ReactNode }) {

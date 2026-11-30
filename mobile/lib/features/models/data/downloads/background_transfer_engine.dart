@@ -69,7 +69,12 @@ class BackgroundTransferEngine implements TransferEngine {
             TransferEvent(
               modelId: modelId,
               status: status,
-              httpStatus: update.responseStatusCode,
+              // A refused request is reported as an exception; the plain
+              // status code field is only filled in for successful ones.
+              httpStatus: switch (update.exception) {
+                TaskHttpException(:final httpResponseCode) => httpResponseCode,
+                _ => update.responseStatusCode,
+              },
               checksumSha256: _checksum(update.task),
             ),
           );
@@ -114,6 +119,7 @@ class BackgroundTransferEngine implements TransferEngine {
     // A leftover task or partial file for this model belongs to an older
     // link or an older version of the file: start clean.
     await cancel(modelId);
+    await _askForNotifications();
 
     final task = DownloadTask(
       taskId: _taskId(modelId),
@@ -133,6 +139,28 @@ class BackgroundTransferEngine implements TransferEngine {
       _events.add(
         TransferEvent(modelId: modelId, status: TransferStatus.failed),
       );
+    }
+  }
+
+  bool _askedForNotifications = false;
+
+  /// Android 13 and later show the download-progress notification only
+  /// with permission. Asked once, when the first download starts, so the
+  /// reason is obvious. A refusal changes nothing else: the download runs.
+  Future<void> _askForNotifications() async {
+    if (_askedForNotifications || !Platform.isAndroid) return;
+    _askedForNotifications = true;
+
+    try {
+      final permissions = _downloader.permissions;
+      final status = await permissions.status(PermissionType.notifications);
+
+      if (status == PermissionStatus.undetermined ||
+          status == PermissionStatus.denied) {
+        await permissions.request(PermissionType.notifications);
+      }
+    } on Object {
+      // Notifications are a convenience, never a reason to fail a download.
     }
   }
 

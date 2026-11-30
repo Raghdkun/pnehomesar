@@ -2,6 +2,7 @@ import { Form, Head, router } from '@inertiajs/react';
 import { CircleCheck, ImageOff, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AssignmentPicker } from '@/components/assignment-picker';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { GlbUploadPanel } from '@/components/glb-upload-panel';
 import InputError from '@/components/input-error';
 import { ModelPreview } from '@/components/model-preview';
@@ -76,8 +77,11 @@ export default function ModelsShow({
     const [replacing, setReplacing] = useState(
         activeUpload?.status === 'uploading',
     );
+    // "Processing" with an upload still open means this browser (or nobody)
+    // is sending the file: there is nothing on the server to wait for yet.
     const processing =
-        model.status === 'processing' ||
+        (model.status === 'processing' &&
+            activeUpload?.status !== 'uploading') ||
         model.optimization_status === 'pending' ||
         activeUpload?.status === 'assembling';
 
@@ -127,16 +131,25 @@ export default function ModelsShow({
                         </Button>
                     )}
                     {model.status === 'published' && (
-                        <Button
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() =>
+                        <ConfirmDialog
+                            trigger={
+                                <Button variant="outline" disabled={busy}>
+                                    {busy && <Spinner />}
+                                    Unpublish
+                                </Button>
+                            }
+                            title={`Unpublish “${model.name}”?`}
+                            description={
+                                assignedUserIds.length > 0
+                                    ? `It disappears from the app for ${assignedUserIds.length} assigned user${assignedUserIds.length === 1 ? '' : 's'}, and copies already downloaded are removed from their phones the next time the app refreshes. Assignments are kept, so publishing again restores access.`
+                                    : 'Nobody is assigned yet, so no one loses access. You can publish it again at any time.'
+                            }
+                            confirmLabel="Unpublish"
+                            cancelLabel="Keep published"
+                            onConfirm={() =>
                                 act('delete', unpublish.url(model.id))
                             }
-                        >
-                            {busy && <Spinner />}
-                            Unpublish
-                        </Button>
+                        />
                     )}
                 </PageHeader>
 
@@ -388,11 +401,22 @@ export default function ModelsShow({
                                                 : 'Save thumbnail'}
                                         </Button>
                                         {model.thumbnail_url && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                disabled={busy}
-                                                onClick={() =>
+                                            <ConfirmDialog
+                                                trigger={
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        disabled={busy}
+                                                    >
+                                                        Remove
+                                                    </Button>
+                                                }
+                                                title="Remove the thumbnail?"
+                                                description="The app will show a placeholder for this model until you add another image."
+                                                confirmLabel="Remove thumbnail"
+                                                cancelLabel="Keep it"
+                                                destructive
+                                                onConfirm={() =>
                                                     act(
                                                         'delete',
                                                         destroyThumbnail.url(
@@ -400,9 +424,7 @@ export default function ModelsShow({
                                                         ),
                                                     )
                                                 }
-                                            >
-                                                Remove
-                                            </Button>
+                                            />
                                         )}
                                     </div>
                                 </>
@@ -421,7 +443,6 @@ export default function ModelsShow({
                     }
                 >
                     <AssignmentPicker
-                        key={assignedUserIds.join(',')}
                         options={users.data.map((user) => ({
                             id: user.id,
                             title: user.name,

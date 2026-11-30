@@ -63,6 +63,18 @@ composer test
 
 That runs Pint, Larastan and Pest. `composer ci:check` adds the frontend lint and TypeScript checks.
 
+End-to-end tests drive the real dashboard in a browser (sign-in, create a user, chunked upload, publish, assign, API access, delete). They start their own server on port 8010 against a separate `pnehomes_e2e` database, which they wipe on every run:
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+If the `postgres` volume was created before this database existed, create it once: `docker compose exec postgres createdb -U pnehomes pnehomes_e2e`.
+
 ## Reset local data
 
 `php artisan migrate:fresh --seed` rebuilds the database. `docker compose down -v` also deletes the database volumes.

@@ -18,15 +18,25 @@ class ModelDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(modelDetailProvider(modelId));
 
+    // The copy from the list opens the screen at once; the server's answer
+    // replaces it when it arrives, or takes the model away if it is gone.
+    final listed = ref.watch(
+      modelsListControllerProvider.select(
+        (list) =>
+            list.value?.items.where((item) => item.id == modelId).firstOrNull,
+      ),
+    );
+
     return Scaffold(
-      appBar: AppBar(title: Text(model.value?.name ?? 'Model')),
+      appBar: AppBar(title: Text(model.value?.name ?? listed?.name ?? 'Model')),
       body: SafeArea(
         top: false,
         child: switch (model) {
-          AsyncValue(isLoading: true, hasValue: false) => const LoadingView(
-            label: 'Loading model',
-          ),
           AsyncData(:final value) => _Detail(model: value),
+          AsyncValue(isLoading: true, hasValue: false) =>
+            listed == null
+                ? const LoadingView(label: 'Loading model')
+                : _Detail(model: listed),
           AsyncError(:final error) when error is NotFoundFailure =>
             const MessageView(
               icon: Icons.search_off_rounded,
@@ -34,6 +44,7 @@ class ModelDetailScreen extends ConsumerWidget {
               message:
                   'This model was removed or is no longer assigned to you.',
             ),
+          AsyncError() when listed != null => _Detail(model: listed),
           AsyncError(:final error) => MessageView.failure(
             error,
             onRetry: () => ref.invalidate(modelDetailProvider(modelId)),

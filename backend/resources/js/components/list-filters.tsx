@@ -39,7 +39,13 @@ export function ListFilters({
     selects: SelectFilter[];
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
-    const first = useRef(true);
+    // What the list currently shows. Kept in a ref so the delayed search
+    // always builds on the latest filters, not the ones from when typing began.
+    const applied = useRef(filters);
+
+    useEffect(() => {
+        applied.current = filters;
+    }, [filters]);
 
     const visit = (next: Record<string, string>) => {
         const query = Object.fromEntries(
@@ -55,13 +61,14 @@ export function ListFilters({
 
     // Search as the admin types, without a request per keystroke.
     useEffect(() => {
-        if (first.current) {
-            first.current = false;
-
+        if (search === (applied.current.search ?? '')) {
             return;
         }
 
-        const timer = setTimeout(() => visit({ ...filters, search }), 300);
+        const timer = setTimeout(
+            () => visit({ ...applied.current, search }),
+            300,
+        );
 
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,7 +110,7 @@ export function ListFilters({
                         value={filters[select.name] || ALL}
                         onValueChange={(value) =>
                             visit({
-                                ...filters,
+                                ...applied.current,
                                 search,
                                 [select.name]: value === ALL ? '' : value,
                             })
@@ -137,8 +144,8 @@ export function ListFilters({
                 <Button
                     variant="ghost"
                     onClick={() => {
+                        applied.current = {};
                         setSearch('');
-                        first.current = true;
                         visit({});
                     }}
                 >

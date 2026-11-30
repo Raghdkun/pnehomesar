@@ -143,6 +143,11 @@ class ModelFileStore
         $disk = $this->disk();
         $disposition = $download ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE;
 
+        // Content-Disposition cannot carry "%", "/" or "\\"; a file named
+        // "Villa 100%.glb" must still download.
+        $filename = str_replace(['%', '/', '\\'], '-', $filename);
+        $fallback = preg_replace('/[^\x20-\x7E]/', '_', Str::ascii($filename)) ?: 'model.glb';
+
         if (! $disk instanceof LocalFilesystemAdapter) {
             return redirect()->away($disk->temporaryUrl($path, now()->addMinutes(30)));
         }
@@ -153,13 +158,13 @@ class ModelFileStore
             return response('', 200, [
                 'X-Accel-Redirect' => rtrim((string) config('uploads.accel_redirect.prefix'), '/').'/'.$path,
                 'Content-Type' => $contentType,
-                'Content-Disposition' => $headers->makeDisposition($disposition, $filename, Str::ascii($filename)),
+                'Content-Disposition' => $headers->makeDisposition($disposition, $filename, $fallback),
             ]);
         }
 
         return response()->file($disk->path($path), [
             'Content-Type' => $contentType,
-            'Content-Disposition' => (new ResponseHeaderBag)->makeDisposition($disposition, $filename, Str::ascii($filename)),
+            'Content-Disposition' => (new ResponseHeaderBag)->makeDisposition($disposition, $filename, $fallback),
         ]);
     }
 }

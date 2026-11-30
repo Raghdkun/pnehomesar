@@ -27,9 +27,21 @@ class _PneHomesAppState extends ConsumerState<PneHomesApp> {
   Widget build(BuildContext context) {
     // However a session ends (sign-out, revoked token, deactivated account),
     // nothing that user downloaded stays on the device for the next one.
+    // That includes a session that ended while the app was closed: when the
+    // app starts and finds nobody signed in (loading, then no user),
+    // anything left behind is removed too.
     ref.listen(authControllerProvider, (previous, next) {
-      if (previous?.value != null && next.hasValue && next.value == null) {
+      final signedOut = next.hasValue && next.value == null;
+      final wasSignedOut =
+          previous != null && previous.hasValue && previous.value == null;
+
+      if (signedOut && !wasSignedOut) {
         unawaited(ref.read(localDataCleanerProvider).clearEverything());
+
+        // Thumbnails held in memory belong to the previous user as well.
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
       }
     });
 

@@ -25,6 +25,10 @@ return [
 
     'max_retries' => (int) env('UPLOAD_MAX_RETRIES', 5),
 
+    // Unfinished uploads one admin may have at a time: each can hold up to
+    // max_size of temporary chunks.
+    'max_open_sessions' => (int) env('UPLOAD_MAX_OPEN_SESSIONS', 5),
+
     // Hours before an unfinished upload session and its chunks are deleted.
     'session_ttl_hours' => (int) env('UPLOAD_SESSION_TTL_HOURS', 24),
 

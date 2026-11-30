@@ -17,6 +17,9 @@ class FakeArSession implements ArSession {
   @override
   Stream<ArEvent> get events => _events.stream;
 
+  @override
+  bool reportsTracking = true;
+
   void emit(ArEvent event) => _events.add(event);
 
   /// The user taps a detected surface.

@@ -95,6 +95,19 @@ void main() {
     verifyNever(() => repository.fetchPage(3));
   });
 
+  test('a model that shifted onto the next page is not listed twice', () async {
+    // A model was added on the server between the two requests.
+    when(() => repository.fetchPage(1))
+        .thenAnswer((_) async => _page([1, 2], lastPage: 2));
+    when(() => repository.fetchPage(2))
+        .thenAnswer((_) async => _page([2, 3], page: 2, lastPage: 2));
+
+    await load();
+    await controller().loadMore();
+
+    expect(current().items.map((m) => m.id), [1, 2, 3]);
+  });
+
   test('loadMore ignores a second call while one is running', () async {
     when(() => repository.fetchPage(1))
         .thenAnswer((_) async => _page([1], lastPage: 3));

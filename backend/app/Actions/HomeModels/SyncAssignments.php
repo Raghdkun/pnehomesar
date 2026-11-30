@@ -31,15 +31,17 @@ class SyncAssignments
     /**
      * @param  array<int, int>  $ids
      * @param  array<int, int>  $existing
-     * @return array<int, array<string, mixed>|int>
+     * @return array<int, array<string, mixed>>
      */
     private function withAudit(array $ids, array $existing, User $admin): array
     {
         $sync = [];
 
+        // Every entry is keyed by ID. Mixing plain values with ID keys would
+        // let a new ID collide with a list index and drop an assignment.
         foreach (array_unique($ids) as $id) {
             if (in_array($id, $existing, true)) {
-                $sync[] = $id;
+                $sync[$id] = [];
             } else {
                 $sync[$id] = ['assigned_by' => $admin->id, 'assigned_at' => now()];
             }

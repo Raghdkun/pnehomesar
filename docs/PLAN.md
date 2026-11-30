@@ -325,4 +325,48 @@ Decision D1 was settled after the real-model test: the server makes a phone-size
 - If optimisation fails or the result is not smaller, the model still becomes a draft and phones get the original; the dashboard says so and offers "Optimise again".
 - Measured on the real 1.08 GB export in the dev queue container: 69 seconds, output 145 MB (87% smaller), container memory peaked near 5.8 GB.
 - **For Phase 9:** the production image needs Node.js and `@gltf-transform/cli`, and the queue container needs a memory limit of about 8 GB for 1 GB uploads. A 2 GB upload will need more; this has not been measured.
-- Not verified: optimisation quality on a real phone, uploads larger than 1.08 GB, and the look of the result in the dashboard preview, which appeared overexposed for this model while the app's viewer showed it correctly.
+- Not verified: optimisation quality on a real phone, and uploads larger than 1.08 GB. (The overexposed dashboard preview noted here was explained and fixed in Phase 8.)
+
+### Phase 8 — review pass (done)
+
+Three independent reviews (backend security, dashboard frontend, Flutter app), a browser test suite, and a visual and accessibility pass. Everything below was fixed and has a test unless marked otherwise.
+
+**Backend**
+
+- Assignments: saving could silently drop an existing assignment when a newly added ID happened to equal a list position. Rewritten; a test reproduces the old failure.
+- Dashboard URLs with a non-numeric ID (`/models/abc`) answered 500 because PostgreSQL rejects the value. All ID parameters are now constrained and answer 404.
+- Account self-deletion (a starter-kit feature) is removed: an admin could delete the last admin account, and their uploads with it.
+- Changing an email address no longer un-verifies the account. Accounts are admin-managed, and with no mail server that locked the admin out.
+- App tokens are now revoked on every password change, including the user's own change and the forgotten-password reset.
+- Queue `retry_after` raised to 4200 s (it was 90 s, far below the one-hour assembly job, so a second worker could have started the same job).
+- Upload races: a chunk that lands after cancel or finish is removed instead of left on disk; an optimisation result is discarded if the file was replaced meanwhile; at most 5 unfinished uploads per admin (`UPLOAD_MAX_OPEN_SESSIONS`).
+- `uploads:prune` now also releases uploads stuck in "assembling" and models stuck in "optimising" after a worker crash, and removes orphaned chunk folders.
+- File names containing `%`, `/` or `\` no longer break the download response. The signed file URL is exempt from the API rate limit.
+
+**Dashboard**
+
+- Uploader: one instance for the life of the page (a page refresh in the background could abandon an upload); stale responses can no longer overwrite the state of a newer run; a dropped connection pauses instead of failing; a stalled request is detected by lack of progress rather than a fixed 2-minute limit that slow lines could not meet; the processing watcher gives up with a clear message instead of polling forever.
+- Leaving the page by a dashboard link during an upload now asks first.
+- Confirmations added for Cancel upload, Unpublish and Remove thumbnail. Pause/Resume and the assignment list keep keyboard focus.
+- List search: typing right after "Clear filters" was ignored. Fixed.
+- 3D preview: "Try again" now really reloads; light sources embedded by Unreal are ignored (they made the real model almost white).
+- Draft and Deactivated badges were just under the 4.5:1 contrast minimum in the light theme. Checked pages in both themes and at phone width: no other contrast failures, no unlabelled controls, no horizontal page overflow.
+
+**App**
+
+- Downloads of the previous user could still show as "Downloaded" after sign-out; a session that ended while the app was closed left files behind; one failing clean-up step stopped the rest. All fixed.
+- A download is only deleted as "no longer assigned" when the complete list is in hand. A model is never listed twice when pages shift.
+- A refused download now reports the server's real status (the plugin delivers it in a different field than was being read), so "link expired" and "no longer available" are told apart. An expired link is renewed once automatically.
+- A failed update leaves the stored version in use and says why, instead of showing "failed" over a working model.
+- AR: on iOS the "move your phone" hint never changed because the plugin sends no tracking updates there; a model that fails to load after Android reported success is now taken back with a retry; the plugin's raw error pop-ups are intercepted; a slow ARCore availability answer is no longer cached as "unsupported" straight away.
+- The detail screen opens from the listed copy at once; sign-out shows progress.
+
+**Left as is, on purpose**
+
+- An expired link restarts the download from zero (plugin limit; documented in `TESTING.md`).
+- Admins signing in to the mobile app are not asked for their 2FA code. The app has no 2FA screen; admins see only models assigned to them there, and the dashboard still requires 2FA.
+- User and model pickers on the edit pages load the full list. Fine for hundreds; needs server-side search beyond that.
+- The app keeps GLB files in Application Support, which iOS includes in device backups. Not changed without a device to test on.
+- Android asks for notification permission when the first download starts, with the system dialog only; the app does not explain it first. Compiled, never run on a device.
+
+**Checks at the end of this phase:** backend `composer ci:check` (Pint, Larastan level 7, 273 tests, lint, types); 17 Playwright tests; `flutter analyze` clean; 148 Flutter tests; integration test on the iOS Simulator; Android debug APK builds.

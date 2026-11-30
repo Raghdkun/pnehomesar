@@ -154,7 +154,6 @@ export default function UsersEdit({
                     description="The app shows this user a model only when it is both assigned here and published."
                 >
                     <AssignmentPicker
-                        key={assignedModelIds.join(',')}
                         options={models.data.map((model) => ({
                             id: model.id,
                             title: model.name,

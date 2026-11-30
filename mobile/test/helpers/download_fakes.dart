@@ -20,6 +20,10 @@ class FakeTransferEngine implements TransferEngine {
   bool initialized = false;
   int cancelAllCalls = 0;
 
+  /// Thrown by [start] and [cancelAll] when set: the platform plugin failing.
+  Error? startError;
+  Error? cancelAllError;
+
   @override
   Stream<TransferEvent> get events => _events.stream;
 
@@ -33,6 +37,8 @@ class FakeTransferEngine implements TransferEngine {
     required String checksumSha256,
     required String displayName,
   }) async {
+    if (startError case final Error error) throw error;
+
     await cancel(modelId);
     started.add((modelId: modelId, url: url, checksum: checksumSha256));
     _current[modelId] = TransferEvent(
@@ -59,6 +65,8 @@ class FakeTransferEngine implements TransferEngine {
   @override
   Future<void> cancelAll() async {
     cancelAllCalls++;
+    if (cancelAllError case final Error error) throw error;
+
     _current.clear();
   }
 

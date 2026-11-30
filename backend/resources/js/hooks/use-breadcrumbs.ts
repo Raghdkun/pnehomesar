@@ -1,4 +1,4 @@
-import { setLayoutProps } from '@inertiajs/react';
+import { resetLayoutProps, setLayoutProps } from '@inertiajs/react';
 import { useEffect } from 'react';
 import type { BreadcrumbItem } from '@/types';
 
@@ -11,6 +11,9 @@ export function useBreadcrumbs(breadcrumbs: BreadcrumbItem[]): void {
 
     useEffect(() => {
         setLayoutProps({ breadcrumbs });
+
+        // Without this the next page keeps showing this page's trail.
+        return () => resetLayoutProps();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key]);
 }

@@ -15,9 +15,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->name('auth.login');
 
     // Signed URL target: authorised by signature plus a fresh access check.
+    // Not rate limited: a resumed download makes many Range requests, and
+    // several users may share one address.
     Route::get('models/{id}/file', ModelFileController::class)
-        ->whereNumber('id')
+        ->where('id', '[0-9]{1,15}')
         ->middleware('signed')
+        ->withoutMiddleware('throttle:api')
         ->name('models.file');
 
     Route::middleware(['auth:sanctum', 'active'])->group(function () {
@@ -25,8 +28,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('me', [AuthController::class, 'me'])->name('me');
 
         Route::get('models', [ModelController::class, 'index'])->name('models.index');
-        Route::get('models/{id}', [ModelController::class, 'show'])->whereNumber('id')->name('models.show');
-        Route::get('models/{id}/download', [ModelController::class, 'download'])->whereNumber('id')->name('models.download');
-        Route::get('models/{id}/thumbnail', [ModelController::class, 'thumbnail'])->whereNumber('id')->name('models.thumbnail');
+        Route::get('models/{id}', [ModelController::class, 'show'])->where('id', '[0-9]{1,15}')->name('models.show');
+        Route::get('models/{id}/download', [ModelController::class, 'download'])->where('id', '[0-9]{1,15}')->name('models.download');
+        Route::get('models/{id}/thumbnail', [ModelController::class, 'thumbnail'])->where('id', '[0-9]{1,15}')->name('models.thumbnail');
     });
 });
