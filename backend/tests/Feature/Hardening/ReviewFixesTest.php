@@ -332,3 +332,24 @@ describe('account settings', function () {
         expect($this->admin->fresh())->not->toBeNull();
     });
 });
+
+describe('uploads:busy', function () {
+    it('succeeds when nothing is being processed', function () {
+        UploadSession::factory()->create();
+        HomeModel::factory()->published()->withFile()->create();
+
+        $this->artisan('uploads:busy')->assertSuccessful();
+    });
+
+    it('fails while an upload is being assembled or a model optimised', function () {
+        $session = UploadSession::factory()->create(['status' => UploadSessionStatus::Assembling]);
+
+        $this->artisan('uploads:busy')->assertFailed();
+
+        $session->update(['status' => UploadSessionStatus::Completed]);
+        HomeModel::factory()->withFile()->create()
+            ->forceFill(['optimization_status' => OptimizationStatus::Pending])->save();
+
+        $this->artisan('uploads:busy')->assertFailed();
+    });
+});

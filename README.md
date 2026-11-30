@@ -6,8 +6,8 @@ View 3D homes (`.glb`, exported from Unreal Engine) in augmented reality on a ph
 |---|---|
 | `backend/` | Laravel 13 + Inertia/React admin dashboard and the `/api/v1` JSON API |
 | `mobile/` | Flutter app for iOS and Android. See [`mobile/README.md`](mobile/README.md) |
-| `deploy/` | Production compose file, host nginx config, deploy script (Phase 9) |
-| `docs/` | [`PLAN.md`](docs/PLAN.md), [`API.md`](docs/API.md), [`TESTING.md`](docs/TESTING.md), and later `DEPLOYMENT.md` |
+| `deploy/` | Production compose file, host nginx site file, deploy script, settings template |
+| `docs/` | [`PLAN.md`](docs/PLAN.md), [`API.md`](docs/API.md), [`TESTING.md`](docs/TESTING.md), [`DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
 Build status and decisions are tracked in [`docs/PLAN.md`](docs/PLAN.md).
 
@@ -74,6 +74,14 @@ npm run test:e2e
 ```
 
 If the `postgres` volume was created before this database existed, create it once: `docker compose exec postgres createdb -U pnehomes pnehomes_e2e`.
+
+## Production
+
+The server runs the stack in `deploy/` behind its own nginx. Step-by-step instructions, including the certificate, backups and what has and has not been tested, are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). To check that the production image still builds:
+
+```bash
+docker build -t pnehomesar:check backend/
+```
 
 ## Reset local data
 

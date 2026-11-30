@@ -1,0 +1,160 @@
+# Production stack for PNEHOMES AR.
+#
+# Start it with deploy/deploy.sh, which builds the image and passes the
+# settings in deploy/.env. See docs/DEPLOYMENT.md.
+#
+# - The app is published on 127.0.0.1 only. The host's nginx is the one
+#   public entry point and terminates TLS.
+# - PostgreSQL and Redis publish no ports at all.
+# - There is no proxy or certificate container here on purpose.
+
+name: pnehomesar
+
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: "10m"
+        max-file: "5"
+
+x-environment: &environment
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: 5432
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    REDIS_CLIENT: phpredis
+    SESSION_DRIVER: redis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    # Cookies only over HTTPS. (Overridable only for a trial run on a
+    # developer machine without a certificate.)
+    SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+
+x-backend: &backend
+    image: pnehomesar:${IMAGE_TAG:-latest}
+    build:
+        context: ../backend
+    restart: unless-stopped
+    # Everything in deploy/.env reaches the containers as environment
+    # variables. No .env file exists inside the image.
+    env_file:
+        - .env
+    environment: *environment
+    volumes:
+        - models:/var/www/html/storage/app/models
+        - chunks:/var/www/html/storage/app/chunks
+    logging: *logging
+
+services:
+    app:
+        <<: *backend
+        ports:
+            - "127.0.0.1:${APP_PORT:-8080}:8080"
+        environment:
+            <<: *environment
+            # On start, in this container only: wait for the database, run
+            # pending migrations, then cache config, routes, views and events.
+            AUTORUN_ENABLED: "true"
+            AUTORUN_LARAVEL_MIGRATION: "true"
+            AUTORUN_LARAVEL_MIGRATION_TIMEOUT: "60"
+            AUTORUN_LARAVEL_STORAGE_LINK: "false"
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        deploy:
+            resources:
+                limits:
+                    memory: ${APP_MEMORY_LIMIT:-1g}
+        # Health: the image's own check, GET /up through nginx and PHP-FPM.
+
+    queue:
+        <<: *backend
+        # One worker: jobs are large (assembling up to 2 GB, optimising) and
+        # run one at a time. --timeout must stay below the queue's
+        # retry_after (config/queue.php, 4200 s).
+        command: ["php", "/var/www/html/artisan", "queue:work", "--tries=1", "--timeout=3600", "--sleep=3", "--max-time=3600"]
+        stop_signal: SIGTERM
+        # Time for the job in hand to finish when the stack is restarted.
+        stop_grace_period: 10m
+        healthcheck:
+            test: ["CMD", "healthcheck-queue"]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+        depends_on:
+            app:
+                condition: service_healthy
+        deploy:
+            resources:
+                limits:
+                    # The optimiser (Node.js) needs several GB for a 1 GB model.
+                    memory: ${QUEUE_MEMORY_LIMIT:-8g}
+
+    scheduler:
+        <<: *backend
+        command: ["php", "/var/www/html/artisan", "schedule:work"]
+        stop_signal: SIGTERM
+        healthcheck:
+            test: ["CMD", "healthcheck-schedule"]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 30s
+        depends_on:
+            app:
+                condition: service_healthy
+        deploy:
+            resources:
+                limits:
+                    memory: 512m
+
+    postgres:
+        image: postgres:18
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:?set DB_DATABASE in deploy/.env}
+            POSTGRES_USER: ${DB_USERNAME:?set DB_USERNAME in deploy/.env}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+        volumes:
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+            interval: 10s
+            timeout: 5s
+            retries: 10
+            start_period: 20s
+        deploy:
+            resources:
+                limits:
+                    memory: 1g
+        logging: *logging
+
+    redis:
+        image: redis:8.12
+        restart: unless-stopped
+        # Queued jobs and sessions survive a restart.
+        command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+        volumes:
+            - redisdata:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 10s
+            timeout: 5s
+            retries: 10
+        deploy:
+            resources:
+                limits:
+                    memory: 512m
+        logging: *logging
+
+volumes:
+    # Uploaded GLB files and thumbnails. Back this up.
+    models:
+    # Temporary upload chunks; safe to lose.
+    chunks:
+    # The database. Back this up.
+    pgdata:
+    redisdata:

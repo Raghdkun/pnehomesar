@@ -17,3 +17,9 @@ key.properties
 
 .claude/
 .playwright-mcp/
+
+# Production settings live only on the server.
+deploy/.env
+deploy/backups/
+
+deploy/.release

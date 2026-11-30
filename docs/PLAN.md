@@ -370,3 +370,34 @@ Three independent reviews (backend security, dashboard frontend, Flutter app), a
 - Android asks for notification permission when the first download starts, with the system dialog only; the app does not explain it first. Compiled, never run on a device.
 
 **Checks at the end of this phase:** backend `composer ci:check` (Pint, Larastan level 7, 273 tests, lint, types); 17 Playwright tests; `flutter analyze` clean; 148 Flutter tests; integration test on the iOS Simulator; Android debug APK builds.
+
+### Phase 9 — deployment (done; live server steps untested)
+
+- `backend/Dockerfile`: three stages (Composer without dev packages, asset build, final `serversideup/php:8.5-fpm-nginx`). Runs as `www-data`. Adds the `intl` extension, Node.js 24 and glTF Transform 4.5.1 for the queue. The base image was inspected directly rather than assumed: it defaults to Cloudflare proxy handling, which is switched off (`TRUSTED_PROXY=off`) so that Laravel decides which proxy to trust.
+- Model files are sent by the container's nginx from an `internal` location (`backend/docker/prod/nginx-models.conf`). The application's ETag (the checksum) is carried through, so `If-Range` resumes work.
+- `deploy/docker-compose.prod.yml`: `app` on `127.0.0.1:${APP_PORT}` only; `queue` (one worker, 8 GB cap, 10-minute stop grace); `scheduler`; `postgres:18` and `redis:8.12` with no published ports; named volumes; health checks on every service; memory limits; rotating json-file logs. Migrations and caching run on start in `app` only.
+- `deploy/deploy.sh`: checks settings, refuses while a model is processing (new `uploads:busy` command), builds an image tagged with the git commit, starts and waits for health, ensures the admin exists, smoke-tests. Also `key`, `status`, `backup`, `releases`, `rollback`. shellcheck clean.
+- `deploy/nginx/live.pnehomes.com.conf`: HTTP-only site for the host nginx; certbot adds TLS. Upload chunks are not buffered; downloads are streamed with long timeouts.
+- `docs/DEPLOYMENT.md`: first-time setup, certbot, checklist, update, rollback, logs, backup and restore, settings, troubleshooting, mobile release builds.
+- Android release builds read an optional `android/key.properties` for signing (kept out of git).
+
+Verified locally by running the production stack behind a stand-in host nginx: see "What was and was not tested" in `docs/DEPLOYMENT.md`. In short: a generated 2 GB GLB uploaded in chunks with a resume, processed by the queue and downloaded with a Range resume, all with matching checksums; update, rollback and backup work; the real 1.08 GB export optimises in about 6 GB of memory and falls back cleanly when that is not available.
+
+### Tools actually used
+
+Section 3 was the plan. This is what happened.
+
+| Tool | Used for |
+|---|---|
+| `laravel-best-practices` skill | Backend structure in Phases 2–4 |
+| `impeccable` skill | Dashboard screens in Phase 3 |
+| `e2e-test-generator:e2e-write` skill | The Playwright suite in Phase 8 |
+| Playwright MCP | Driving the dashboard during Phases 3 and 7b, including the real 1.08 GB upload |
+| Built-in browser | Phase 8 visual and contrast checks; finding the embedded-lights preview problem |
+| iOS Simulator tool | Phases 5–7: sign-in, list, download, 3D view of the real model |
+| Research and review subagents (7) | Version and plugin research in Phase 1; three independent reviews in Phase 8 |
+| Web search and fetch | Current versions and documentation before choosing packages |
+| Docker, shellcheck | Phase 9 image inspection and local production trial |
+
+Planned but not used: `laravel-boost` MCP (never connected), `context7` and the `uxkin` design-review MCPs (not authorised), `ui-ux-pro-max`, `tailwind-design-system`, `web-design-guidelines`, `typescript-patterns-enforcer`, the `code-review` and `security-review` skills and the individual security skills (the Phase 8 reviews were done by independent subagents with the code instead), Chrome DevTools MCP (the built-in browser covered it).
+
