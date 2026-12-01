@@ -7,7 +7,9 @@ import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/core/widgets/state_views.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
+import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
+import 'package:pnehomesar/features/viewer/presentation/viewer_controls.dart';
 
 enum _Stage { loading, ready, failed }
 
@@ -25,6 +27,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   _Stage _stage = _Stage.loading;
+  SceneCamera? _camera;
   bool _slow = false;
   int _attempt = 0;
   Timer? _slowTimer;
@@ -51,6 +54,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   void _retry() {
     setState(() {
       _stage = _Stage.loading;
+      _camera = null;
       _slow = false;
       _attempt++;
     });
@@ -86,8 +90,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   // A new key on retry builds a fresh viewer.
                   filePath: file,
                   background: theme.colorScheme.surfaceContainerLow,
-                  onLoaded: () {
-                    if (mounted) setState(() => _stage = _Stage.ready);
+                  onLoaded: (camera) {
+                    if (!mounted) return;
+
+                    setState(() {
+                      _camera = camera;
+                      _stage = _Stage.ready;
+                    });
                   },
                   onError: (_) {
                     if (mounted) setState(() => _stage = _Stage.failed);
@@ -127,38 +136,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   actionLabel: 'Try again',
                   onAction: _retry,
                 ),
-              if (_stage == _Stage.ready)
-                Positioned(
-                  left: Gaps.md,
-                  right: Gaps.md,
-                  bottom: Gaps.md,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.inverseSurface.withValues(
-                            alpha: 0.72,
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Gaps.md,
-                            vertical: Gaps.sm,
-                          ),
-                          child: Text(
-                            'Drag to orbit · Pinch to zoom · Two fingers to '
-                            'pan',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onInverseSurface,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              if (_stage == _Stage.ready && _camera != null)
+                ViewerControls(camera: _camera!),
             ],
           ),
         },

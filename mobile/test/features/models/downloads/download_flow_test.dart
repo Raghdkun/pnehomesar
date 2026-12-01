@@ -122,7 +122,7 @@ void main() {
     );
     expect(viewer.data, startsWith('3D:${directory.path}'));
     expect(viewer.data, endsWith('.glb'));
-    expect(find.textContaining('Drag to orbit'), findsOneWidget);
+    expect(find.byKey(const Key('viewer-mode')), findsOneWidget);
   });
 
   testWidgets('pause, resume and cancel', (tester) async {

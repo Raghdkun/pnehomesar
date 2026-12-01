@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
+import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
 import 'package:pnehomesar/features/viewer/presentation/viewer_screen.dart';
 
 import '../../helpers/pump_app.dart';
+import '../../helpers/viewer_fakes.dart';
 
 class _Fixed extends DownloadController {
   _Fixed(super.modelId, this.fixed);
@@ -52,7 +54,7 @@ void main() {
   );
 
   testWidgets('shows progress until the model has loaded', (tester) async {
-    VoidCallback? loaded;
+    ValueChanged<SceneCamera>? loaded;
 
     await pump(
       tester,
@@ -71,17 +73,18 @@ void main() {
 
     expect(find.text('Cedar Villa'), findsOneWidget);
     expect(find.text('Preparing the 3D view'), findsOneWidget);
-    expect(find.textContaining('Drag to orbit'), findsNothing);
+    expect(find.byKey(const Key('viewer-mode')), findsNothing);
 
     // A large model is slow: say so rather than look frozen.
     await tester.pump(const Duration(seconds: 13));
     expect(find.textContaining('Still loading'), findsOneWidget);
 
-    loaded!();
+    loaded!(FakeSceneCamera());
     await tester.pump();
 
     expect(find.textContaining('Still loading'), findsNothing);
-    expect(find.textContaining('Drag to orbit'), findsOneWidget);
+    expect(find.byKey(const Key('viewer-mode')), findsOneWidget);
+    expect(find.textContaining('Double-tap a spot'), findsOneWidget);
   });
 
   testWidgets('shows a clear message when the model cannot be displayed, and '

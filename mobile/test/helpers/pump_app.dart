@@ -21,18 +21,20 @@ import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
 import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
 import 'package:pnehomesar/features/viewer/data/camera_permission.dart';
 import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
+import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
 import 'ar_fakes.dart';
 import 'download_fakes.dart';
 import 'fakes.dart';
+import 'viewer_fakes.dart';
 
 /// Stands in for the real renderer. Shows which file it was given.
 Widget fakeOrbitViewer({
   required String filePath,
   required Color background,
-  required VoidCallback onLoaded,
+  required ValueChanged<SceneCamera> onLoaded,
   required ValueChanged<Object> onError,
 }) => _FakeOrbitViewer(filePath: filePath, onLoaded: onLoaded);
 
@@ -40,7 +42,7 @@ class _FakeOrbitViewer extends StatefulWidget {
   const _FakeOrbitViewer({required this.filePath, required this.onLoaded});
 
   final String filePath;
-  final VoidCallback onLoaded;
+  final ValueChanged<SceneCamera> onLoaded;
 
   @override
   State<_FakeOrbitViewer> createState() => _FakeOrbitViewerState();
@@ -50,7 +52,9 @@ class _FakeOrbitViewerState extends State<_FakeOrbitViewer> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onLoaded());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.onLoaded(FakeSceneCamera()),
+    );
   }
 
   @override

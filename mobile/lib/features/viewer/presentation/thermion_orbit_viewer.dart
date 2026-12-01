@@ -1,16 +1,21 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
+import 'package:pnehomesar/features/viewer/domain/camera_rig.dart';
+import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as v;
 
-/// The 3D orbit view, rendered by Thermion (Google's Filament engine).
+/// The 3D view, rendered by Thermion (Google's Filament engine).
 ///
-/// The model is scaled to fit the view whatever its real size, so a 30 m
-/// house and a 2 m kiosk both open framed. One finger orbits, two fingers
-/// pan, pinch zooms.
+/// The model is scaled to a fixed size whatever its real size, so a 30 m
+/// house and a 2 m kiosk both open framed. This widget only draws: the
+/// camera is steered from outside through the [SceneCamera] it hands to
+/// [onLoaded]. (The engine's own gestures cannot zoom in past the starting
+/// distance.)
 class ThermionOrbitViewer extends StatefulWidget {
   const ThermionOrbitViewer({
     required this.filePath,
@@ -22,7 +27,7 @@ class ThermionOrbitViewer extends StatefulWidget {
 
   final String filePath;
   final Color background;
-  final VoidCallback onLoaded;
+  final ValueChanged<SceneCamera> onLoaded;
   final ValueChanged<Object> onError;
 
   @override
@@ -98,7 +103,7 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
   /// times too large and the model appeared as a speck. (thermion_flutter
   /// 0.7.0 also accepts `transformToUnitCube` on the widget without
   /// applying it.)
-  Future<void> _fitToView(ThermionAsset<dynamic> asset) async {
+  Future<SceneInfo> _fitToView(ThermionAsset<dynamic> asset) async {
     try {
       final info = await inspectGlb(widget.filePath);
       final size = info.size;
@@ -113,8 +118,12 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
           ..scaleByVector3(v.Vector3.all(scale))
           ..translateByVector3(-info.center),
       );
+
+      return SceneInfo(size: size * scale, metresPerUnit: 1 / scale);
     } on Object {
       await asset.transformToUnitCube();
+
+      return SceneInfo.unknown();
     }
   }
 
@@ -130,11 +139,77 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
       initialCameraPosition: _cameraPosition,
       directLight: _keyLight,
       onViewerAvailable: _addFillLights,
-      onAssetLoaded: (_, asset) async {
-        await _fitToView(asset);
-        if (mounted) widget.onLoaded();
+      // Gestures are handled by the app's own controls.
+      manipulatorType: ManipulatorType.NONE,
+      onAssetLoaded: (viewer, asset) async {
+        final scene = await _fitToView(asset);
+        final camera = await viewer.getActiveCamera();
+
+        if (mounted) {
+          widget.onLoaded(_ThermionSceneCamera(viewer, camera, scene));
+        }
       },
       initial: const SizedBox.expand(),
+    );
+  }
+}
+
+class _ThermionSceneCamera implements SceneCamera {
+  _ThermionSceneCamera(this._viewer, this._camera, this.scene);
+
+  final ThermionViewer _viewer;
+  final Camera<dynamic> _camera;
+
+  @override
+  final SceneInfo scene;
+
+  @override
+  Future<void> setLens({
+    required double near,
+    required double far,
+    required double aspect,
+  }) => _camera.setLensProjection(near: near, far: far, aspect: aspect);
+
+  @override
+  Future<void> setPose(v.Vector3 eye, v.Vector3 target) =>
+      _camera.lookAt(eye, focus: target);
+
+  @override
+  Future<double?> depthAt(
+    Offset position, {
+    required double near,
+    required double far,
+  }) async {
+    final answer = Completer<double?>();
+
+    try {
+      // The engine counts in the pixels of its own drawing surface, which
+      // are not the screen's logical points.
+      final viewport = await _viewer.view.getViewport();
+      final x = (position.dx * viewport.width).round();
+      final y = (position.dy * viewport.height).round();
+
+      await _viewer.view.pick(x, y, (result) {
+        if (answer.isCompleted) return;
+
+        // The engine draws with the far plane at infinity and depth
+        // reversed: 1 at the near plane, falling towards 0 with distance,
+        // and exactly 0 where nothing was drawn. (Checked on the real
+        // model: the finite-far formula landed about a sixth short.)
+        final depth = result.depth;
+
+        answer.complete(
+          depth <= 1e-7 || depth > 1 || !depth.isFinite ? null : near / depth,
+        );
+      });
+    } on Object {
+      return null;
+    }
+
+    // A pick takes a few frames; if the engine never answers, carry on.
+    return await answer.future.timeout(
+      const Duration(milliseconds: 600),
+      onTimeout: () => null,
     );
   }
 }

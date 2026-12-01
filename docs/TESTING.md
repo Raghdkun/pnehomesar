@@ -7,7 +7,7 @@
 | Backend | `composer test` (`backend/`) | Pint, Larastan, 273 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
 | Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
 | Dashboard, in a browser | `npm run test:e2e` (`backend/`) | 17 Playwright tests on the real pages: sign-in, access rules, create user, chunked upload, publish, assign, list search, confirmations, delete, and the mobile API seen from outside |
-| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 148 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
+| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 184 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
 | Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
 
 The backend tests need the `postgres` dev container running.
@@ -94,7 +94,21 @@ Do every section on **both** the iPhone and the Android phone. Record the device
 ### 3. 3D view
 
 - [ ] The small model opens framed in the middle of the screen, lit, with correct colours.
-- [ ] One finger orbits, pinch zooms, two fingers pan.
+- [ ] One finger turns the model, pinch zooms, two fingers slide it. **Pinch in all the way:** you can get to about a metre from a wall or a window, far closer than before.
+- [ ] The + and − buttons zoom in steps.
+- [ ] Double-tap a window or the front door: the view glides to it and comes closer, with that spot in the middle. Double-tap empty background: it only zooms.
+- [ ] "Front", "Right", "Back", "Left" and "From above" show those sides. Check that "Front" really is the front of your homes; it assumes the export faces the usual way. "Reset" returns to the opening view.
+- [ ] Zoom and drag feel smooth on the real phone with your real model, not only on the small one.
+
+**Walk inside**
+
+- [ ] From the opening view, tap "Walk inside": you are standing inside the home (or on the ground beside it), at eye level, not on the roof and not under the ground.
+- [ ] Push the stick forward: you move the way you are looking, at a walking pace. Release: you stop at once.
+- [ ] Drag anywhere else on the screen to look around, including up and down.
+- [ ] The up and down arrows raise and lower you half a metre at a time; use them for stairs, upper floors and steps between rooms. The label shows your height above where you started.
+- [ ] In "Look around", double-tap a spot on an upper floor or a terrace, then tap "Walk inside": you stand on that spot.
+- [ ] Walking goes through walls and furniture. That is expected for now; note whether it bothers you.
+- [ ] "Look around" takes you back outside, looking at where you were.
 - [ ] Rotate the phone to landscape and back: the view survives.
 - [ ] Leave the screen and reopen it five times: no slowdown, no crash (resources are being freed).
 - [ ] Your real export, at whatever size you intend to ship: note the size, whether it opened, and how long it took.
@@ -160,6 +174,8 @@ Stand where you have room.
 - **The AR plugin is a small project** with one main maintainer. All AR code that touches it is in one file, `mobile/lib/features/viewer/data/ar_flutter_plugin_viewer_service.dart`, behind the `ArViewerService` interface.
 - **Two copies of the Filament engine** ship on Android (one inside the 3D viewer, one inside the AR plugin). They compile together; whether they coexist at runtime has not been tested.
 - **Android out-of-memory is fatal.** The AR plugin reads the file into the Java heap, which is far smaller than the phone's total memory. An oversized model closes the app; the size limits above exist to prevent that.
+- **Walking has no collisions and does not climb.** You pass through walls, and stairs need the height arrows. The floor is found once, when walking starts, from what is on screen; a very unusual model (for example one seen from below) can start you at the wrong height, which the arrows correct.
+- **"Front" is an assumption.** The side buttons assume the home's front faces the standard forward direction of the file. It is right for the export tested. If your exports face another way, the labels will be wrong until a per-model setting is added.
 - **Expired download links.** A download paused for longer than the link's lifetime (2 hours) gets a new link automatically, but restarts from zero: the download plugin cannot continue a partial file from a new address. Raise `API_DOWNLOAD_URL_TTL` on the server if this happens in practice.
 - **AR errors are caught indirectly.** The AR plugin reports a model that failed to load only by showing its own on-screen message. The app intercepts that message and shows its own screen instead. This is covered by tests but has never run against the real plugin on a device.
 - **First launch on Android.** Whether the phone supports AR is asked once per app run. If Google Play has not answered after about 11 seconds (first launch, no network), the AR buttons stay hidden until the app is restarted.

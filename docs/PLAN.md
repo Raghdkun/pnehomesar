@@ -401,3 +401,18 @@ Section 3 was the plan. This is what happened.
 
 Planned but not used: `laravel-boost` MCP (never connected), `context7` and the `uxkin` design-review MCPs (not authorised), `ui-ux-pro-max`, `tailwind-design-system`, `web-design-guidelines`, `typescript-patterns-enforcer`, the `code-review` and `security-review` skills and the individual security skills (the Phase 8 reviews were done by independent subagents with the code instead), Chrome DevTools MCP (the built-in browser covered it).
 
+## 10. After the first release: features for buyers
+
+Agreed on 2026-12-01, in this order: (10) more freedom in the 3D view, (11) a sharper "HD" phone copy, (12) a proper listing page with gallery and a contact button. Later candidates: room hotspots, a measuring tool, a dollhouse view, finish options, AR improvements.
+
+### Phase 10 — 3D view: deep zoom, focus, preset views, walking (done)
+
+- The engine's built-in gestures could not zoom in past the starting distance. They are switched off; the app now steers the camera itself. The camera maths is plain Dart with no engine dependency (`viewer/domain/camera_rig.dart`), so it is fully unit-tested; the engine only receives "be here, look there" (`SceneCamera`).
+- **Look around:** turn, pinch to within about a metre of any surface, two-finger slide, + and − buttons, double-tap to fly to a spot, and Reset, Front, Right, Back, Left and From above.
+- **Walk inside:** a joystick to move at walking pace, drag to look, arrows to change height. No collisions.
+- Double-tap and the ground under your feet come from the engine's depth buffer. Two things were found only by running the real model: the engine wants positions in its own surface pixels, not screen points, and it draws with an infinite far plane, so the usual depth formula landed about a sixth short.
+- This export's ground is a slab several metres thick, so "lowest point of the model" put the walker under the lawn. Walking now starts on the lowest surface visible down the middle of the screen (or, when zoomed in on something, on that).
+- The camera loop runs only while something is moving, so an idle 3D view does not keep the phone busy.
+- Verified on the iOS Simulator with the real optimised export: opening view, zoom, turn, double-tap focus (lands on the tapped spot), all controls after idling, walking inside the house. 184 Flutter tests, analyzer clean, Android debug APK builds.
+- Not verified: any of it on a physical phone (frame rate with the real model, how the joystick feels), and Android beyond compiling.
+

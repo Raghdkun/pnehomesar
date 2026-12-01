@@ -2,7 +2,7 @@
 
 Flutter app for iOS and Android. A user signs in, sees the models an admin assigned to them, and explores them in 3D and AR.
 
-Status: sign-in, model list, model detail, resumable download with checksum verification, the 3D orbit viewer and settings work. AR tabletop and life-size are implemented but have never run on a physical device: follow [`docs/TESTING.md`](../docs/TESTING.md).
+Status: sign-in, model list, model detail, resumable download with checksum verification, the 3D view (turn, deep zoom, double-tap to focus, preset views, and walking through the home with a joystick) and settings work. AR tabletop and life-size are implemented but have never run on a physical device: follow [`docs/TESTING.md`](../docs/TESTING.md).
 
 ## Run
 
@@ -53,7 +53,7 @@ lib/
 - **Token:** `flutter_secure_storage` (Keychain / Keystore).
 - **Models:** `freezed` + `json_serializable`. Generated files (`*.g.dart`, `*.freezed.dart`) are not committed; run `build_runner` after cloning.
 - **Downloads:** `background_downloader` behind a `TransferEngine` interface (background URLSession on iOS, WorkManager on Android, resume with HTTP Range). Files are verified with SHA-256 on a background isolate, then kept in the app's private support directory. They are deleted when the session ends or the model is unassigned.
-- **3D view:** `thermion_flutter` (Filament) behind an `OrbitViewerBuilder` provider, so the renderer can be swapped without touching the screen.
+- **3D view:** `thermion_flutter` (Filament) behind an `OrbitViewerBuilder` provider, so the renderer can be swapped without touching the screen. The engine only draws; the camera is steered by the app's own `CameraRig` (`viewer/domain/camera_rig.dart`, plain Dart, unit-tested) through the small `SceneCamera` interface.
 - **AR:** `ar_flutter_plugin_plus` (ARKit + SceneKit, ARCore + Filament) behind the `ArViewerService` interface. AR buttons are hidden on devices without AR. `ModelLimits` refuses models too heavy to open.
 - **Errors:** every server or network problem becomes an `AppFailure` in `core/networking/failure_mapper.dart`. Screens never see a raw exception.
 
