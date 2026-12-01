@@ -1,5 +1,6 @@
 package com.raghdkun.pnehomesar
 
+import android.app.ActivityManager
 import android.os.Handler
 import android.os.Looper
 import com.google.ar.core.ArCoreApk
@@ -19,6 +20,13 @@ class MainActivity : FlutterActivity() {
                     // The most this app's Java heap may ever hold. The AR
                     // plugin loads models into it, so it bounds what AR can open.
                     "heapLimitBytes" -> result.success(Runtime.getRuntime().maxMemory())
+                    // Total memory of the phone: decides whether the HD
+                    // copy of a model is offered.
+                    "deviceMemoryBytes" -> {
+                        val info = ActivityManager.MemoryInfo()
+                        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+                        result.success(info.totalMem)
+                    }
                     else -> result.notImplemented()
                 }
             }

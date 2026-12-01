@@ -21,10 +21,9 @@ class ModelLibrary {
   Map<int, DownloadedModel>? _index;
 
   Future<Directory> directory() async {
-    final directory = Directory('${(await _baseDirectory()).path}/$_folder');
-    await directory.create(recursive: true);
-
-    return directory;
+    // One quick check, done at once so callers need not wait for it.
+    return Directory('${(await _baseDirectory()).path}/$_folder')
+      ..createSync(recursive: true);
   }
 
   Future<Map<int, DownloadedModel>> _load() async {
@@ -83,8 +82,51 @@ class ModelLibrary {
 
   Future<List<DownloadedModel>> all() async => (await _load()).values.toList();
 
-  Future<int> totalBytes() async =>
-      (await all()).fold<int>(0, (sum, entry) => sum + entry.size);
+  /// Everything kept for the user's models: the files themselves, their
+  /// HD copies and walk maps.
+  Future<int> totalBytes() async {
+    await _load();
+
+    var total = 0;
+    final directory = await this.directory();
+
+    // A handful of files: listed at once.
+    for (final entity in directory.listSync()) {
+      if (entity is File && !entity.path.endsWith('/$_indexName')) {
+        total += entity.lengthSync();
+      }
+    }
+
+    return total;
+  }
+
+  /// Start of the file names of a model's HD copies. The rest of the name
+  /// is the copy's checksum, so a new version never reuses an old file.
+  static String hdPrefix(int modelId) => '${modelId}_hd_';
+
+  /// The HD copies stored for a model (normally none or one).
+  Future<List<File>> hdFiles(int modelId) async {
+    final directory = await this.directory();
+    final prefix = hdPrefix(modelId);
+
+    return [
+      for (final entity in directory.listSync())
+        if (entity is File &&
+            entity.uri.pathSegments.last.startsWith(prefix) &&
+            entity.path.endsWith('.glb'))
+          entity,
+    ];
+  }
+
+  Future<String> hdPathFor(int modelId, String checksumSha256) async =>
+      '${(await directory()).path}/${hdPrefix(modelId)}'
+      '${checksumSha256.substring(0, 16)}.glb';
+
+  Future<void> deleteHd(int modelId) async {
+    for (final file in await hdFiles(modelId)) {
+      await file.delete();
+    }
+  }
 
   /// Move a fully downloaded and verified file into the library, replacing
   /// any earlier version of the same model.
@@ -156,9 +198,11 @@ class ModelLibrary {
 
     if (file.existsSync()) await file.delete();
 
-    // Its walk map goes with it.
+    // Its walk map and HD copy go with it.
     final map = File(await walkMapPathOf(entry));
     if (map.existsSync()) await map.delete();
+
+    await deleteHd(entry.modelId);
   }
 
   /// Where a stored model's walk map is kept: beside the model, under the

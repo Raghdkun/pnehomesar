@@ -7,6 +7,7 @@ import 'package:pnehomesar/core/widgets/formatters.dart';
 import 'package:pnehomesar/features/models/domain/home_model.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
+import 'package:pnehomesar/features/models/presentation/hd_copy_controller.dart';
 import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
 import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
 import 'package:pnehomesar/features/viewer/domain/ar_viewer_service.dart';
@@ -349,6 +350,10 @@ class DownloadSection extends ConsumerWidget {
               icon: const Icon(Icons.threed_rotation_rounded),
               label: const Text('View in 3D'),
             ),
+            if (offersHd(model, ref.watch(deviceMemoryProvider).value)) ...[
+              const SizedBox(height: Gaps.sm),
+              _HdRow(model: model),
+            ],
             // AR modes exist only where the device supports AR.
             if (ref.watch(arAvailabilityProvider).value ==
                 ArAvailability.supported) ...[
@@ -585,5 +590,101 @@ class DownloadStatusLabel extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// The HD copy for the 3D view: get it, watch it arrive, or remove it.
+class _HdRow extends ConsumerWidget {
+  const _HdRow({required this.model});
+
+  final HomeModel model;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final state = ref.watch(hdCopyControllerProvider(model.id)).value;
+    final controller = ref.read(hdCopyControllerProvider(model.id).notifier);
+    final size = formatBytes(model.hd?.size);
+
+    return switch (state) {
+      null => const SizedBox.shrink(),
+      HdDownloading(:final progress) => Column(
+        key: const Key('hd-downloading'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Getting the HD version: ${(progress * 100).round()}%',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                key: const Key('hd-cancel'),
+                onPressed: controller.cancel,
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+          LinearProgressIndicator(
+            value: progress > 0 ? progress : null,
+            semanticsLabel: 'HD version download progress',
+          ),
+          const SizedBox(height: Gaps.xs),
+          Text(
+            'Keep the app open until it finishes.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+      HdReady() && final ready => Row(
+        key: const Key('hd-ready'),
+        children: [
+          Icon(Icons.hd_rounded, color: theme.colorScheme.primary),
+          const SizedBox(width: Gaps.sm),
+          Expanded(
+            child: Text(
+              ready.isCurrentFor(model)
+                  ? 'HD version on this device. The 3D view uses it.'
+                  : 'A newer HD version is available.',
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+          if (!ready.isCurrentFor(model))
+            TextButton(
+              key: const Key('hd-update'),
+              onPressed: controller.start,
+              child: const Text('Update'),
+            ),
+          TextButton(
+            key: const Key('hd-remove'),
+            onPressed: controller.remove,
+            child: const Text('Remove HD'),
+          ),
+        ],
+      ),
+      HdAbsent(:final message) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('hd-get'),
+            onPressed: controller.start,
+            icon: const Icon(Icons.hd_outlined),
+            label: Text('Get HD version ($size)'),
+          ),
+          const SizedBox(height: Gaps.xs),
+          Text(
+            message ??
+                'Sharper surfaces in the 3D view and when walking inside. '
+                    'AR keeps using the standard version.',
+            key: const Key('hd-note'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: message == null ? null : theme.colorScheme.error,
+            ),
+          ),
+        ],
+      ),
+    };
   }
 }

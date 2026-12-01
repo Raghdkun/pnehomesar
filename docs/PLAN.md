@@ -438,3 +438,14 @@ Agreed on 2026-12-01 after trying Phase 10: make the walk-through feel like a ga
 - Not verified: anything on a physical phone; stairs on the real model (unit-tested only); the gyroscope look (no gyroscope on a simulator, so the turn directions are from the documentation, not from trying it); Android beyond compiling.
 - Seen while testing, not addressed here: in the phone copy some bedding is bright magenta and crumpled. That is the optimiser's doing (a lost texture and over-simplified cloth) and belongs with the HD copy work.
 
+### Phase 12 — HD copy for the 3D view (done)
+
+- Measured first on the real export. Plain larger textures are too expensive: 512 px uncompressed needs about 730 MB of texture memory on the phone against 190 MB today, and 1024 px about 2.9 GB.
+- So the HD copy stores its textures GPU-compressed (KTX2, Basis ETC1S), which the app's 3D engine reads (`KHR_texture_basisu`). Real export: 512 px HD copy of 153 MB, the same size as the 256 px light copy; made in 80 seconds with a 5.8 GB peak in the dev queue container. A 1024 px variant came to 164 MB.
+- Server: `BuildHdCopy` queue job after optimisation, `hd_*` columns, `models:hd-copies` to backfill, `?variant=hd` on the download endpoint with the variant inside the signed URL. KTX-Software 4.4.2 (Khronos) is installed in both images by `backend/docker/install-ktx.sh`, pinned by checksum. Without the tool no HD copy is made and nothing else changes.
+- App: the HD copy is an optional extra beside the standard download, offered on phones with 5.5 GB of memory or more. It is fetched on request, verified by checksum, used by the 3D view and walk-through, and removed with the model. AR keeps the standard copy, because the AR plugin's loaders cannot read KTX2.
+- Verified on the iOS Simulator against the dev server: the offer appears, the copy downloads with a matching checksum, the 3D view and walk-through run on it with walls intact. Backend 302 tests, Flutter 238.
+- Not verified: memory and frame rate on a real phone (the simulator does not keep the textures compressed, so its numbers say nothing about phones); Android; the 1024 px setting, which crashed the simulator's graphics driver.
+- Also in this phase: a backend test stand-in had overwritten the optimiser's program in `node_modules` on the development machine. Tests now forbid real processes and use throwaway tool paths.
+- Still open from Phase 11: some bedding in the model is bright magenta and crumpled in both copies. Not a texture-resolution problem; not yet investigated.
+

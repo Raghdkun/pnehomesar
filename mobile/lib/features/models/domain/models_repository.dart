@@ -10,7 +10,9 @@ abstract interface class ModelsRepository {
 
   /// Where to download the GLB from. The link expires; ask again rather
   /// than keeping it.
-  Future<DownloadLink> downloadLink(int id);
+  ///
+  /// With [hd], the link is for the sharper copy for the 3D view.
+  Future<DownloadLink> downloadLink(int id, {bool hd = false});
 
   /// The list as it was last seen online, for showing while offline.
   Future<List<HomeModel>> cached();

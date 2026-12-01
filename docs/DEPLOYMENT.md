@@ -227,6 +227,14 @@ docker compose --project-directory deploy -f deploy/docker-compose.prod.yml --en
 
 The queue builds them in the background, a few seconds each. Users see walls and stairs the next time they download the model.
 
+The update that adds HD copies installs one more program in the image (KTX-Software, from Khronos, fetched from GitHub while the image builds and checked against a pinned checksum), so that deploy's build needs internet access. Afterwards, make HD copies for existing large models:
+
+```bash
+docker compose --project-directory deploy -f deploy/docker-compose.prod.yml --env-file deploy/.env exec app php artisan models:hd-copies
+```
+
+Each takes a few minutes and about as much memory as optimising the model did (about 6 GB for a 1 GB upload), one at a time. If one fails for lack of memory nothing breaks: that model simply has no HD copy; run the command again when the server is quiet. `HD_COPY_ENABLED=false` in `deploy/.env` turns HD copies off; `HD_TEXTURE_SIZE` (default 512) sets their sharpness.
+
 ## Rolling back
 
 Each deploy is an image tagged with the git commit. The script prints the previous one when it finishes.

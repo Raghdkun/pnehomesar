@@ -29,12 +29,25 @@ abstract class HomeModel with _$HomeModel {
     /// Walls and floors for the walk-through, when the server has made
     /// them for this version of the file.
     WalkMapInfo? walkMap,
+
+    /// A sharper copy for the 3D view, when the server has made one. AR
+    /// cannot read it and always uses the standard file.
+    HdInfo? hd,
     DateTime? publishedAt,
     DateTime? updatedAt,
   }) = _HomeModel;
 
   factory HomeModel.fromJson(Map<String, dynamic> json) =>
       _$HomeModelFromJson(json);
+}
+
+/// The sharper "HD" copy of a model (docs/API.md).
+@freezed
+abstract class HdInfo with _$HdInfo {
+  const factory HdInfo({required int size, required String checksumSha256}) =
+      _HdInfo;
+
+  factory HdInfo.fromJson(Map<String, dynamic> json) => _$HdInfoFromJson(json);
 }
 
 /// Where to fetch a model's walk map (docs/API.md).

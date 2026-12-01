@@ -20,9 +20,14 @@ import UIKit
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     channel.setMethodCallHandler { call, result in
-      if call.method == "isSupported" {
+      switch call.method {
+      case "isSupported":
         result(ARWorldTrackingConfiguration.isSupported)
-      } else {
+      case "deviceMemoryBytes":
+        // Total memory of the phone: decides whether the HD copy of a
+        // model is offered.
+        result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+      default:
         result(FlutterMethodNotImplemented)
       }
     }

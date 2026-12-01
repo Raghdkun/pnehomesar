@@ -7,6 +7,7 @@ import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/core/widgets/state_views.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
+import 'package:pnehomesar/features/models/presentation/hd_copy_controller.dart';
 import 'package:pnehomesar/features/viewer/data/walk_map_loader.dart';
 import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
@@ -66,10 +67,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final download = ref.watch(downloadControllerProvider(widget.modelId));
-    final path = switch (download.value) {
+    final standard = switch (download.value) {
       Downloaded(:final path) when File(path).existsSync() => path,
       _ => null,
     };
+    // The sharper copy when this device has it; the 3D view can read it.
+    final hd = switch (ref
+        .watch(hdCopyControllerProvider(widget.modelId))
+        .value) {
+      HdReady(:final path) when File(path).existsSync() => path,
+      _ => null,
+    };
+    final path = standard == null ? null : (hd ?? standard);
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.title ?? '3D view')),

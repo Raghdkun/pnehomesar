@@ -17,6 +17,7 @@ import 'package:pnehomesar/features/models/data/downloads/device_conditions.dart
 import 'package:pnehomesar/features/models/data/downloads/model_library.dart';
 import 'package:pnehomesar/features/models/data/models_cache.dart';
 import 'package:pnehomesar/features/models/data/models_repository_impl.dart';
+import 'package:pnehomesar/features/models/presentation/hd_copy_controller.dart';
 import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
 import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
 import 'package:pnehomesar/features/viewer/data/camera_permission.dart';
@@ -31,6 +32,11 @@ import 'ar_fakes.dart';
 import 'download_fakes.dart';
 import 'fakes.dart';
 import 'viewer_fakes.dart';
+
+/// A phone with plenty of memory. Named so a test can swap it for another.
+final Override deviceMemoryOverride = deviceMemoryProvider.overrideWith(
+  (ref) async => 8 * 1024 * 1024 * 1024,
+);
 
 /// Stands in for the real renderer. Shows which file it was given.
 Widget fakeOrbitViewer({
@@ -121,6 +127,7 @@ List<Override> appOverrides({
     () async => File('${cacheDirectory.path}/walk_settings.json'),
   ),
   phoneRotationProvider.overrideWithValue(const Stream.empty()),
+  deviceMemoryOverride,
   walkWorldProvider.overrideWith((ref, modelId) async => null),
   packageInfoProvider.overrideWith(
     (ref) async => PackageInfo(

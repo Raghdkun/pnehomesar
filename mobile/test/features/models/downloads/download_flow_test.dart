@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pnehomesar/core/storage/session_storage.dart';
+import 'package:pnehomesar/features/models/presentation/hd_copy_controller.dart';
 import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
 import 'package:pnehomesar/features/viewer/domain/ar_viewer_service.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
@@ -123,6 +124,120 @@ void main() {
     expect(viewer.data, startsWith('3D:${directory.path}'));
     expect(viewer.data, endsWith('.glb'));
     expect(find.byKey(const Key('viewer-mode')), findsOneWidget);
+  });
+
+  testWidgets('offers the HD version, fetches it, and the 3D view uses it', (
+    tester,
+  ) async {
+    final hdBytes = utf8.encode('the sharper copy');
+    final hdSum = sha256.convert(hdBytes).toString();
+
+    serve({
+      ...model(),
+      'hd': {'size': hdBytes.length, 'checksum_sha256': hdSum},
+    });
+    // One endpoint, two answers: the standard link, or the HD one.
+    api.on(
+      'GET',
+      '/api/v1/models/1/download',
+      (options) => FakeResponse(200, {
+        'data': options.uri.queryParameters['variant'] == 'hd'
+            ? {
+                'url': 'https://api.test/api/v1/models/1/file?variant=hd&signature=s',
+                'size': hdBytes.length,
+                'checksum_sha256': hdSum,
+              }
+            : {
+                'url': 'https://api.test/api/v1/models/1/file?signature=s',
+                'size': bytes.length,
+                'checksum_sha256': checksum,
+                'filename': 'cedar.glb',
+              },
+      }),
+    );
+
+    await tester.pumpApp([
+      ...appOverrides(
+        api: api,
+        storage: storage,
+        cacheDirectory: directory,
+        engine: engine,
+        device: device,
+        ar: ar,
+        inspector: inspector,
+      ),
+      hdFetcherProvider.overrideWithValue((
+        url,
+        savePath, {
+        required onProgress,
+        required cancel,
+      }) async {
+        expect(url, contains('variant=hd'));
+        File(savePath).writeAsBytesSync(hdBytes);
+      }),
+    ]);
+    await tester.settleIo();
+    await tester.tap(find.text('Cedar Villa'));
+    await tester.settleIo();
+
+    // Nothing about HD until the model itself is on the device.
+    expect(find.byKey(const Key('hd-get')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('download-start')));
+    await tester.settleIo();
+    await finishDownload(tester);
+
+    await tester.settleIo();
+
+    expect(find.textContaining('Get HD version'), findsOneWidget);
+    expect(find.textContaining('AR keeps using the standard'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('hd-get')));
+    await tester.settleIo();
+
+    expect(find.byKey(const Key('hd-ready')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('open-3d')));
+    await tester.settleIo();
+
+    final viewer = tester.widget<Text>(
+      find.byKey(const Key('fake-orbit-viewer')),
+    );
+    expect(viewer.data, contains('1_hd_${hdSum.substring(0, 16)}.glb'));
+  });
+
+  testWidgets('does not offer HD on a phone with little memory', (
+    tester,
+  ) async {
+    serve({
+      ...model(),
+      'hd': {'size': 10, 'checksum_sha256': 'x' * 64},
+    });
+
+    await tester.pumpApp([
+      // Everything as usual, but a phone with 3 GB of memory.
+      for (final override in appOverrides(
+        api: api,
+        storage: storage,
+        cacheDirectory: directory,
+        engine: engine,
+        device: device,
+        ar: ar,
+        inspector: inspector,
+      ))
+        if (!identical(override, deviceMemoryOverride)) override,
+      deviceMemoryProvider.overrideWith((ref) async => 3 * 1024 * 1024 * 1024),
+    ]);
+    await tester.settleIo();
+    await tester.tap(find.text('Cedar Villa'));
+    await tester.settleIo();
+    await tester.tap(find.byKey(const Key('download-start')));
+    await tester.settleIo();
+    await finishDownload(tester);
+    await tester.settleIo();
+
+    expect(find.byKey(const Key('open-3d')), findsOneWidget);
+    expect(find.byKey(const Key('hd-get')), findsNothing);
   });
 
   testWidgets('pause, resume and cancel', (tester) async {

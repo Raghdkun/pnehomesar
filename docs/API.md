@@ -143,6 +143,7 @@ Ordered by name. `200 OK`
 | `checksum_sha256` | Lowercase hex of that same file. Re-download only when it differs from the cached copy's. It changes when an admin replaces the file or the server re-optimises it |
 | `is_large_for_ar` | `true` above the server's threshold (150 MB by default). Warn before opening AR |
 | `thumbnail_url` | `null` when there is none. Needs the bearer token. The `v` query value changes when the image changes, so the URL is safe as a cache key |
+| `hd` | `null`, or `{ "size": 152793192, "checksum_sha256": "…" }` when the server has a sharper copy for the 3D view. See "HD copy" below |
 | `walk_map` | `null`, or `{ "url": "…", "size": 1583908 }` when the server has made a walk map for this exact file. See below |
 | `bedrooms`, `area_sqm`, `scale_note`, `description` | Optional, may be `null` |
 
@@ -153,6 +154,22 @@ Ordered by name. `200 OK`
 ## GET /models/{id}/thumbnail
 
 The image bytes (`image/jpeg`, `image/png` or `image/webp`) with `Cache-Control: private, max-age=86400`. `404` when the model has no thumbnail or is not visible to the caller.
+
+## HD copy
+
+Large models have two downloadable files:
+
+| | Standard (light) | HD |
+|---|---|---|
+| Described by | `file_size`, `checksum_sha256` | `hd.size`, `hd.checksum_sha256` |
+| Link | `GET /models/{id}/download` | `GET /models/{id}/download?variant=hd` |
+| Textures | PNG/JPEG/WebP, up to 256 px | KTX2 (Basis ETC1S), up to 512 px by default |
+| Readable by | The 3D view and both AR loaders | The 3D view only (`KHR_texture_basisu`) |
+
+- The standard file is always needed for AR. The HD file is an optional extra for the 3D view.
+- `?variant=hd` answers `404` when there is no HD copy. The response has the same shape as the standard one, with `"variant": "hd"`.
+- The variant is part of the signed file URL; adding it to a standard link invalidates the signature.
+- Small models (20 MB or less) are sent as uploaded and have no HD copy.
 
 ## GET /models/{id}/walk-map
 

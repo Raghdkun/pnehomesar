@@ -4,10 +4,10 @@
 
 | Suite | Command (from) | Covers |
 |---|---|---|
-| Backend | `composer test` (`backend/`) | Pint, Larastan, 289 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
+| Backend | `composer test` (`backend/`) | Pint, Larastan, 302 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
 | Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
 | Dashboard, in a browser | `npm run test:e2e` (`backend/`) | 17 Playwright tests on the real pages: sign-in, access rules, create user, chunked upload, publish, assign, list search, confirmations, delete, and the mobile API seen from outside |
-| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 224 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
+| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 238 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
 | Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
 
 The backend tests need the `postgres` dev container running.
@@ -123,6 +123,18 @@ The model needs a walk map for walls and stairs to work. New uploads get one aut
 - [ ] In "Look around", double-tap a spot on an upper floor or a terrace, then tap "Walk inside": you stand on that spot.
 - [ ] With a model that has no walk map: walking still works, passing through walls, at one height changed by the arrows.
 
+**HD version**
+
+Needs a server with the HD update, a model over 20 MB, and a phone with 6 GB of memory or more (the button is hidden on smaller phones).
+
+- [ ] After downloading a model, "Get HD version (… MB)" appears under "View in 3D". On a phone with less than 6 GB of memory it does not.
+- [ ] Tap it: a percentage counts up. Keep the app open; it finishes with "HD version on this device".
+- [ ] Open the 3D view and walk inside: **surfaces are visibly sharper** than before (wood grain, fabric, tiles). Compare with a second phone on the standard version if you can.
+- [ ] **This is the important one:** walk around for two minutes. Does the app stay open, and stay smooth? Note the phone model. I could not measure real memory use: the simulator does not keep these textures compressed, a phone should.
+- [ ] AR still opens (it uses the standard version).
+- [ ] "Remove HD" frees the space and the 3D view goes back to the standard version.
+- [ ] Start the HD download and leave the app: it stops. Coming back, the button is there again and starts from the beginning (see known limitations).
+
 ### 4. Camera permission
 
 - [ ] First time opening an AR mode: the system asks for the camera, with the text "The camera is used to show your home models in augmented reality…".
@@ -184,6 +196,8 @@ Stand where you have room.
 - **The AR plugin is a small project** with one main maintainer. All AR code that touches it is in one file, `mobile/lib/features/viewer/data/ar_flutter_plugin_viewer_service.dart`, behind the `ArViewerService` interface.
 - **Two copies of the Filament engine** ship on Android (one inside the 3D viewer, one inside the AR plugin). They compile together; whether they coexist at runtime has not been tested.
 - **Android out-of-memory is fatal.** The AR plugin reads the file into the Java heap, which is far smaller than the phone's total memory. An oversized model closes the app; the size limits above exist to prevent that.
+- **The HD download is simple on purpose.** It runs only while the app is open and restarts from zero if interrupted, unlike the main download. At about 150 MB on Wi-Fi that is a minute or two.
+- **HD memory use on real phones is unmeasured.** On the simulator the HD copy used about 0.5 GB more than the standard one, because the simulator unpacks the textures. Phones keep them compressed and should need about the same as now, but nobody has measured it. A 1024 px HD copy (`HD_TEXTURE_SIZE=1024` on the server) made a file of only 164 MB but crashed the simulator's graphics driver; try it on a real phone before relying on it.
 - **Doors modelled shut block the way.** The walk map treats a closed door as a wall. Objects whose name contains "door" are left out of the map so you can pass (`WALK_MAP_SKIP` on the server), but the export tested names its objects differently (`Rectangle…`, `Box311`), so that did nothing for it. Either export with doors open or tell me how doors are named in your exports.
 - **The walk map is coarse on purpose** (10 cm grid). A doorway narrower than about 70 cm may feel tight; obstacles between 30 and 40 cm tall can be walked through.
 - **Glass is solid and invisible.** You are stopped by windows, as you should be, but nothing shows that glass is there.

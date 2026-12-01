@@ -33,9 +33,10 @@ class ModelsApi {
   }
 
   /// A short-lived signed URL for the GLB, with its size and checksum.
-  Future<DownloadLink> downloadLink(int id) async {
+  Future<DownloadLink> downloadLink(int id, {bool hd = false}) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/models/$id/download',
+      queryParameters: hd ? const {'variant': 'hd'} : null,
     );
 
     return DownloadLink.fromJson(

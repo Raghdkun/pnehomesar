@@ -44,9 +44,9 @@ class ModelsRepositoryImpl implements ModelsRepository {
   }
 
   @override
-  Future<DownloadLink> downloadLink(int id) async {
+  Future<DownloadLink> downloadLink(int id, {bool hd = false}) async {
     try {
-      return await _api.downloadLink(id);
+      return await _api.downloadLink(id, hd: hd);
     } on Object catch (error) {
       throw toFailure(error);
     }
