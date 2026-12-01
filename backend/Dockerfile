@@ -69,6 +69,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm cache clean --force \
     && rm -rf /root/.npm
 
+# KTX-Software: compresses textures for the HD copy.
+COPY docker/install-ktx.sh /usr/local/bin/install-ktx
+RUN install-ktx && rm /usr/local/bin/install-ktx
+
 # nginx inside the container: the internal location that sends model files.
 COPY --chown=www-data:www-data docker/prod/nginx-models.conf /etc/nginx/server-opts.d/models.conf
 

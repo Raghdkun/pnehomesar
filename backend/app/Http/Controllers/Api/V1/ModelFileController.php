@@ -37,15 +37,20 @@ class ModelFileController extends Controller
 
         abort_unless($model->hasFile(), 404);
 
+        // The variant is part of the signed URL, so it cannot be changed.
+        $hd = $request->query('variant') === 'hd';
+
+        abort_if($hd && ! $model->hasHdCopy(), 404);
+
         $response = $files->response(
-            (string) $model->deliveryPath(),
+            (string) ($hd ? $model->hd_path : $model->deliveryPath()),
             $model->original_filename ?? 'model.glb',
             ModelFileStore::GLB_MIME,
             download: true,
         );
 
         // The checksum lets a client detect that the file changed mid-resume.
-        $response->headers->set('ETag', '"'.$model->deliveryChecksum().'"');
+        $response->headers->set('ETag', '"'.($hd ? $model->hd_checksum_sha256 : $model->deliveryChecksum()).'"');
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;

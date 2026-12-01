@@ -186,6 +186,17 @@ export default function ModelsShow({
                     </Alert>
                 )}
 
+                {model.has_file && model.status !== 'processing' && (
+                    <p className="text-sm text-muted-foreground">
+                        {model.hd_size
+                            ? `HD copy for the app's 3D view: ${formatBytes(model.hd_size)}. `
+                            : "No HD copy for the app's 3D view (it is made a few minutes after processing, for large models only). "}
+                        {model.has_walk_map
+                            ? 'Walls and stairs for the walk-through are ready.'
+                            : 'Walls and stairs for the walk-through are not ready yet.'}
+                    </p>
+                )}
+
                 {model.has_file && activeUpload?.status === 'failed' && (
                     <Alert variant="destructive">
                         <TriangleAlert aria-hidden />

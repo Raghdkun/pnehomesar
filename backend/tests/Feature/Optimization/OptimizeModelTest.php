@@ -21,8 +21,8 @@ beforeEach(function () {
     // Anything over 2000 bytes counts as "large" in these tests.
     config(['optimizer.enabled' => true, 'optimizer.min_size' => 2000]);
 
-    // The walk map that follows optimisation has its own tests.
-    config(['optimizer.walk_map.enabled' => false]);
+    // The walk map and HD copy that follow optimisation have their own tests.
+    config(['optimizer.walk_map.enabled' => false, 'optimizer.hd.enabled' => false]);
 
     $this->original = MinimalGlb::ofSize(8000);
     $this->light = MinimalGlb::box();

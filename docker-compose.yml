@@ -9,7 +9,8 @@ name: pnehomesar-dev
 
 x-backend: &backend
     build:
-        context: ./backend/docker/dev
+        context: ./backend/docker
+        dockerfile: dev/Dockerfile
     image: pnehomesar-dev-backend
     working_dir: /var/www/html
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"

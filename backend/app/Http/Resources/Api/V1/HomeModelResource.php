@@ -36,6 +36,12 @@ class HomeModelResource extends JsonResource
             'thumbnail_url' => $this->thumbnail_path !== null
                 ? route('api.v1.models.thumbnail', ['id' => $this->id, 'v' => substr(md5($this->thumbnail_path), 0, 8)])
                 : null,
+            // A sharper copy for the 3D view only. Its textures are KTX2:
+            // the AR loaders cannot read it. Download with ?variant=hd.
+            'hd' => $this->hasHdCopy() ? [
+                'size' => $this->hd_size,
+                'checksum_sha256' => $this->hd_checksum_sha256,
+            ] : null,
             // Walls and floors for the walk-through, when there are any.
             // Bearer-authenticated; the version changes with the model file.
             'walk_map' => $this->hasWalkMap() ? [

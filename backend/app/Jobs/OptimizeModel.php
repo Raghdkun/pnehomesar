@@ -156,5 +156,11 @@ class OptimizeModel implements ShouldBeUnique, ShouldQueue
         if ($model->deliveryChecksum() !== null) {
             BuildWalkMap::dispatch($model->id, $model->deliveryChecksum());
         }
+
+        // And the sharper copy for the 3D view, last: it takes the longest
+        // and nothing waits for it.
+        if ($model->checksum_sha256 !== null) {
+            BuildHdCopy::dispatch($model->id, $model->checksum_sha256);
+        }
     }
 }

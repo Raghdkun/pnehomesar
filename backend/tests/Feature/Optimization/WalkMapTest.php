@@ -15,6 +15,8 @@ beforeEach(function () {
     Storage::fake('models');
     Storage::fake('chunks');
 
+    config(['optimizer.hd.enabled' => false]);
+
     $this->map = 'PNEC'.str_repeat("\0", 60);
 });
 

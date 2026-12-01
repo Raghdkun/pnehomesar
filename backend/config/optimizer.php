@@ -43,6 +43,22 @@ return [
     'timeout' => (int) env('OPTIMIZER_TIMEOUT', 1800),
 
     /*
+    | The HD copy: for the app's 3D view on phones. Larger textures, stored
+    | GPU-compressed (KTX2 / Basis ETC1S) so they stay small in graphics
+    | memory, and gentler simplification than the light copy. Needs
+    | KTX-Software ("ktx" and "toktx") installed beside glTF Transform;
+    | without it no HD copy is made and nothing else changes.
+    */
+    'hd' => [
+        'enabled' => (bool) env('HD_COPY_ENABLED', true),
+        'texture_size' => (int) env('HD_TEXTURE_SIZE', 512),
+        'simplify_ratio' => (float) env('HD_SIMPLIFY_RATIO', 0.15),
+        'simplify_error' => (float) env('HD_SIMPLIFY_ERROR', 0.005),
+        // How many textures are compressed at once.
+        'jobs' => (int) env('HD_COMPRESS_JOBS', 4),
+    ],
+
+    /*
     | The walk map: the model's walls, floors and stairs as coarse triangles,
     | used by the app's walk-through. Made from the file phones download.
     | "cell" is the grid, in metres, that detail is reduced to. Objects whose

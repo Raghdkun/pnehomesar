@@ -14,6 +14,8 @@ export type HomeModel = {
     optimization_status: 'pending' | 'done' | 'skipped' | 'failed' | null;
     optimization_error: string | null;
     optimized_size: number | null;
+    hd_size: number | null;
+    has_walk_map: boolean;
     delivery_size: number | null;
     delivery_checksum_sha256: string | null;
     thumbnail_url: string | null;

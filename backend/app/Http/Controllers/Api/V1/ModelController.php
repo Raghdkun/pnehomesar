@@ -51,6 +51,12 @@ class ModelController extends Controller
 
         abort_unless($model->hasFile(), 404);
 
+        // ?variant=hd asks for the sharper copy for the 3D view. Anything
+        // else, or no HD copy, gives the light copy that AR can also read.
+        $hd = $request->query('variant') === 'hd';
+
+        abort_if($hd && ! $model->hasHdCopy(), 404);
+
         $expiresAt = now()->addMinutes(config('api.download_url_ttl'));
 
         return response()->json([
@@ -58,12 +64,13 @@ class ModelController extends Controller
                 'url' => URL::temporarySignedRoute('api.v1.models.file', $expiresAt, [
                     'id' => $model->id,
                     'user' => $request->user()->id,
+                    ...($hd ? ['variant' => 'hd'] : []),
                 ]),
                 'expires_at' => $expiresAt->toIso8601String(),
                 'filename' => $model->original_filename ?? 'model.glb',
-                // The phone-sized copy when there is one, otherwise the original.
-                'size' => $model->deliverySize(),
-                'checksum_sha256' => $model->deliveryChecksum(),
+                'variant' => $hd ? 'hd' : 'light',
+                'size' => $hd ? $model->hd_size : $model->deliverySize(),
+                'checksum_sha256' => $hd ? $model->hd_checksum_sha256 : $model->deliveryChecksum(),
                 'content_type' => ModelFileStore::GLB_MIME,
             ],
         ]);

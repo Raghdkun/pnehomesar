@@ -34,6 +34,8 @@ class HomeModelData extends JsonResource
             'optimization_status' => $this->optimization_status?->value,
             'optimization_error' => $this->optimization_error,
             'optimized_size' => $this->hasOptimizedFile() ? $this->optimized_size : null,
+            'hd_size' => $this->hasHdCopy() ? $this->hd_size : null,
+            'has_walk_map' => $this->hasWalkMap(),
             // What phones download: the optimised copy when there is one.
             'delivery_size' => $this->deliverySize(),
             'delivery_checksum_sha256' => $this->deliveryChecksum(),

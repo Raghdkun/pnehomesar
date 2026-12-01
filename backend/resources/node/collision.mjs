@@ -24,14 +24,17 @@ import { delimiter, join } from 'node:path';
 const [binary, input, output, cellArg, skipArg] = process.argv.slice(2);
 
 if (!binary || !input || !output) {
-    console.error('usage: collision.mjs <gltf-transform binary> <input.glb> <output> [cell] [skip]');
+    console.error(
+        'usage: collision.mjs <gltf-transform binary> <input.glb> <output> [cell] [skip]',
+    );
     process.exit(2);
 }
 
 // glTF Transform is installed for the optimiser; use the same copy rather
 // than a second set of dependencies.
 function locate(command) {
-    if (command.includes('/') || command.includes('\\')) return realpathSync(command);
+    if (command.includes('/') || command.includes('\\'))
+        return realpathSync(command);
 
     for (const directory of (process.env.PATH ?? '').split(delimiter)) {
         const candidate = join(directory, command);
@@ -77,7 +80,7 @@ function corner(x, y, z) {
         return -1; // absurdly far away: not something to walk into
     }
 
-    const key = (ix + HALF) + (iy + HALF) * SPAN + (iz + HALF) * SPAN * SPAN;
+    const key = ix + HALF + (iy + HALF) * SPAN + (iz + HALF) * SPAN * SPAN;
     let index = corners.get(key);
 
     if (index === undefined) {
@@ -89,9 +92,12 @@ function corner(x, y, z) {
         const pz = iz * cell;
 
         positions.push(px, py, pz);
-        min[0] = Math.min(min[0], px); max[0] = Math.max(max[0], px);
-        min[1] = Math.min(min[1], py); max[1] = Math.max(max[1], py);
-        min[2] = Math.min(min[2], pz); max[2] = Math.max(max[2], pz);
+        min[0] = Math.min(min[0], px);
+        max[0] = Math.max(max[0], px);
+        min[1] = Math.min(min[1], py);
+        max[1] = Math.max(max[1], py);
+        min[2] = Math.min(min[2], pz);
+        max[2] = Math.max(max[2], pz);
     }
 
     return index;
@@ -183,10 +189,12 @@ writeFileSync(
     ]),
 );
 
-console.log(JSON.stringify({
-    source_triangles: source,
-    triangles: triangleCount,
-    vertices: vertexCount,
-    skipped_objects: skipped,
-    cell,
-}));
+console.log(
+    JSON.stringify({
+        source_triangles: source,
+        triangles: triangleCount,
+        vertices: vertexCount,
+        skipped_objects: skipped,
+        cell,
+    }),
+);

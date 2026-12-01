@@ -67,6 +67,7 @@ class HomeModel extends Model
             'optimization_status' => OptimizationStatus::class,
             'optimized_size' => 'integer',
             'walk_map_size' => 'integer',
+            'hd_size' => 'integer',
             'bedrooms' => 'integer',
             'area_sqm' => 'decimal:2',
             'published_at' => 'datetime',
@@ -134,6 +135,17 @@ class HomeModel extends Model
     public function deliveryChecksum(): ?string
     {
         return $this->hasOptimizedFile() ? $this->optimized_checksum_sha256 : $this->checksum_sha256;
+    }
+
+    /**
+     * Whether there is an HD copy of the current upload. One made from an
+     * earlier file does not count.
+     */
+    public function hasHdCopy(): bool
+    {
+        return $this->hd_path !== null
+            && $this->hd_for !== null
+            && $this->hd_for === $this->checksum_sha256;
     }
 
     /**

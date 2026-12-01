@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 
@@ -35,12 +36,57 @@ class ModelOptimizer
                 '--simplify-error', (string) (float) config('optimizer.simplify_error'),
             ]);
 
-        if ($result->failed() || ! is_file($outputPath) || filesize($outputPath) === 0) {
+        $this->assertProduced($result, $outputPath, 'The optimiser could not process this file');
+    }
+
+    /**
+     * Make the HD copy: resize and simplify less aggressively, then compress
+     * the textures to KTX2 so phones keep them compressed in graphics memory.
+     *
+     * @throws RuntimeException
+     */
+    public function optimizeHd(string $inputPath, string $outputPath): void
+    {
+        $resized = $outputPath.'.resized.glb';
+        $env = ['NODE_OPTIONS' => '--max-old-space-size='.(int) config('optimizer.memory_mb')];
+
+        try {
+            $result = Process::timeout((int) config('optimizer.timeout'))->env($env)->run([
+                (string) config('optimizer.binary'),
+                'optimize',
+                $inputPath,
+                $resized,
+                '--compress', 'false',
+                '--instance', 'false',
+                '--texture-compress', 'auto',
+                '--texture-size', (string) (int) config('optimizer.hd.texture_size'),
+                '--simplify', 'true',
+                '--simplify-ratio', (string) (float) config('optimizer.hd.simplify_ratio'),
+                '--simplify-error', (string) (float) config('optimizer.hd.simplify_error'),
+            ]);
+
+            $this->assertProduced($result, $resized, 'The HD copy could not be made');
+
+            $result = Process::timeout((int) config('optimizer.timeout'))->env($env)->run([
+                (string) config('optimizer.binary'),
+                'etc1s',
+                $resized,
+                $outputPath,
+                '--jobs', (string) (int) config('optimizer.hd.jobs'),
+            ]);
+
+            $this->assertProduced($result, $outputPath, 'The HD copy\'s textures could not be compressed');
+        } finally {
+            @unlink($resized);
+        }
+    }
+
+    private function assertProduced(ProcessResult $result, string $path, string $message): void
+    {
+        if ($result->failed() || ! is_file($path) || filesize($path) === 0) {
             $detail = trim($result->errorOutput()) ?: trim($result->output());
 
-            throw new RuntimeException(
-                'The optimiser could not process this file'.($detail !== '' ? ': '.mb_substr($detail, -300) : '.'),
-            );
+            throw new RuntimeException($message.($detail !== '' ? ': '.mb_substr($detail, -300) : '.'));
         }
     }
 }
