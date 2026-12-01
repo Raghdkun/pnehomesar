@@ -53,7 +53,8 @@ function modelAwaitingOptimization(string $bytes, array $attributes = []): HomeM
 function fakeOptimizer(?string $output, int $exitCode = 0, string $error = '', ?Closure $during = null): void
 {
     Process::fake(function (PendingProcess $process) use ($output, $exitCode, $error, $during) {
-        if ($output !== null) {
+        // Only ever write where the optimiser itself was told to write.
+        if ($output !== null && ($process->command[1] ?? null) === 'optimize') {
             file_put_contents($process->command[3], $output);
         }
 

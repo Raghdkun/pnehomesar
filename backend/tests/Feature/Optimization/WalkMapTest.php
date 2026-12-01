@@ -26,7 +26,8 @@ function fakeWalkMapScript(?string $output, int $exitCode = 0): void
     Process::fake(function (PendingProcess $process) use ($output, $exitCode) {
         $command = (array) $process->command;
 
-        if ($output !== null) {
+        // Only ever write where the script itself was told to write.
+        if ($output !== null && str_ends_with((string) ($command[2] ?? ''), 'collision.mjs')) {
             file_put_contents($command[5], $output);
         }
 
