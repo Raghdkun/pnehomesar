@@ -50,9 +50,37 @@ class ArFlutterPluginViewerService implements ArViewerService {
     }
   }
 
+  /// On Android the plugin holds the file in the Java heap twice while it
+  /// loads: once as it is read, once as the buffer handed to the renderer.
+  /// Running out there is fatal and cannot be caught, so a model must fit
+  /// twice with room left for the rest of the app.
+  @override
+  Future<int?> maxModelBytes() async {
+    if (!Platform.isAndroid) return null;
+
+    try {
+      final heap = await _channel.invokeMethod<int>('heapLimitBytes');
+
+      return heap == null ? null : arModelBytesForHeap(heap);
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Widget buildView({required ValueChanged<ArSession> onSessionCreated}) =>
       _PluginArView(onSessionCreated: onSessionCreated);
+}
+
+/// Heap kept free for everything else in the app while a model loads.
+const int kArHeapReserveBytes = 96 * 1024 * 1024;
+
+/// See [ArFlutterPluginViewerService.maxModelBytes].
+@visibleForTesting
+int arModelBytesForHeap(int heapBytes) {
+  final usable = heapBytes - kArHeapReserveBytes;
+
+  return usable <= 0 ? 0 : usable ~/ 2;
 }
 
 class _PluginArView extends StatefulWidget {
@@ -276,6 +304,11 @@ class _PluginArSession implements ArSession {
 
 final arViewerServiceProvider = Provider<ArViewerService>(
   (ref) => const ArFlutterPluginViewerService(),
+);
+
+/// Device-specific size limit for AR, asked once per app run.
+final arMaxModelBytesProvider = FutureProvider<int?>(
+  (ref) => ref.watch(arViewerServiceProvider).maxModelBytes(),
 );
 
 /// Asked once per app run; the answer cannot change while the app is open.

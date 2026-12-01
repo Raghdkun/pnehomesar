@@ -118,6 +118,11 @@ abstract interface class ArSession {
 abstract interface class ArViewerService {
   Future<ArAvailability> availability();
 
+  /// The largest GLB this device can load in AR without the app being
+  /// closed for lack of memory, in bytes. Null when the device imposes no
+  /// limit of its own beyond the app's general ones.
+  Future<int?> maxModelBytes();
+
   /// The live camera view with surface detection. Calls [onSessionCreated]
   /// once it is running.
   Widget buildView({required ValueChanged<ArSession> onSessionCreated});

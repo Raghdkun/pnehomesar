@@ -11,9 +11,14 @@
     <!-- Lets the system show download progress while the app is in the background. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- largeHeap: the AR plugin reads the whole GLB into the Java heap, twice
+         (a byte array, then a direct buffer). The default heap of about
+         256 MB cannot hold a 145 MB model that way; the app was closed with
+         an out-of-memory error the moment the model was placed. -->
     <application
         android:label="PNEHOMES AR"
         android:name="${applicationName}"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

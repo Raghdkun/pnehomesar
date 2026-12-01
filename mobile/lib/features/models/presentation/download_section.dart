@@ -177,7 +177,28 @@ class DownloadSection extends ConsumerWidget {
       // Unknown complexity: the file-size limit still applies.
     }
 
+    int? deviceLimit;
+
+    try {
+      deviceLimit = await ref.read(arMaxModelBytesProvider.future);
+    } on Object {
+      // Unknown: the general limits still apply.
+    }
+
     if (!context.mounted) return;
+
+    if (deviceLimit != null && (model.fileSize ?? 0) > deviceLimit) {
+      await _explain(
+        context,
+        title: 'Too large for AR on this phone',
+        message:
+            'This model is ${formatBytes(model.fileSize)}. This phone can '
+            'open models up to about ${formatBytes(deviceLimit)} in AR; a '
+            'larger one would close the app. The 3D view can still open '
+            'it. Ask your administrator for a lighter version for AR.',
+      );
+      return;
+    }
 
     if (ModelLimits.blocksAr(fileSize: model.fileSize, triangles: triangles)) {
       final detail = triangles == null

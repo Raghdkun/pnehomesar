@@ -45,4 +45,20 @@ void main() {
     expect(find.text('HIDE'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  group('AR size limit from the Android heap', () {
+    const mb = 1024 * 1024;
+
+    test('a model must fit twice, with room left for the app', () {
+      // Typical phone with largeHeap: 512 MB.
+      expect(arModelBytesForHeap(512 * mb), 208 * mb);
+      // The default heap that crashed with a 145 MB model: 256 MB.
+      expect(arModelBytesForHeap(256 * mb), 80 * mb);
+      expect(arModelBytesForHeap(256 * mb), lessThan(145 * mb));
+    });
+
+    test('never negative on a tiny heap', () {
+      expect(arModelBytesForHeap(64 * mb), 0);
+    });
+  });
 }

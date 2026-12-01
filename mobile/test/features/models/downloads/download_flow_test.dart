@@ -371,6 +371,25 @@ void main() {
       expect(find.text('Life size 1:1'), findsOneWidget);
     });
 
+    testWidgets('refuse a model this phone cannot hold in memory for AR', (
+      tester,
+    ) async {
+      // A phone whose app heap leaves room for almost nothing.
+      ar.deviceMaxBytes = 1;
+
+      await download(tester);
+      await tester.tap(find.byKey(const Key('open-ar-tabletop')));
+      await tester.settleIo();
+
+      expect(find.text('Too large for AR on this phone'), findsOneWidget);
+      expect(find.byKey(const Key('fake-ar-view')), findsNothing);
+
+      // The 3D view is not affected by the AR limit.
+      await tester.tap(find.text('OK'));
+      await tester.settleIo();
+      expect(find.byKey(const Key('open-3d')), findsOneWidget);
+    });
+
     testWidgets('refuse a model too detailed for AR instead of crashing', (
       tester,
     ) async {

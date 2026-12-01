@@ -14,10 +14,12 @@ class MainActivity : FlutterActivity() {
         // Tells the app whether to offer the AR modes on this device.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pnehomesar/ar")
             .setMethodCallHandler { call, result ->
-                if (call.method == "isSupported") {
-                    checkArSupport(result, attemptsLeft = 10)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "isSupported" -> checkArSupport(result, attemptsLeft = 10)
+                    // The most this app's Java heap may ever hold. The AR
+                    // plugin loads models into it, so it bounds what AR can open.
+                    "heapLimitBytes" -> result.success(Runtime.getRuntime().maxMemory())
+                    else -> result.notImplemented()
                 }
             }
     }

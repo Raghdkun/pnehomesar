@@ -66,6 +66,12 @@ class FakeArViewerService implements ArViewerService {
   @override
   Future<ArAvailability> availability() async => support;
 
+  /// What the device says it can load in AR; null means no device limit.
+  int? deviceMaxBytes;
+
+  @override
+  Future<int?> maxModelBytes() async => deviceMaxBytes;
+
   @override
   Widget buildView({required ValueChanged<ArSession> onSessionCreated}) {
     viewsBuilt++;
