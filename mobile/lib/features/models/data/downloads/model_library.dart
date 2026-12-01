@@ -155,6 +155,18 @@ class ModelLibrary {
     final file = File(await pathOf(entry));
 
     if (file.existsSync()) await file.delete();
+
+    // Its walk map goes with it.
+    final map = File(await walkMapPathOf(entry));
+    if (map.existsSync()) await map.delete();
+  }
+
+  /// Where a stored model's walk map is kept: beside the model, under the
+  /// same name, so each version of a model has its own.
+  Future<String> walkMapPathOf(DownloadedModel entry) async {
+    final path = await pathOf(entry);
+
+    return '${path.substring(0, path.length - '.glb'.length)}.pnec';
   }
 }
 

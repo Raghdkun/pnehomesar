@@ -119,7 +119,11 @@ class _ThermionOrbitViewerState extends State<ThermionOrbitViewer> {
           ..translateByVector3(-info.center),
       );
 
-      return SceneInfo(size: size * scale, metresPerUnit: 1 / scale);
+      return SceneInfo(
+        size: size * scale,
+        metresPerUnit: 1 / scale,
+        centre: info.center,
+      );
     } on Object {
       await asset.transformToUnitCube();
 

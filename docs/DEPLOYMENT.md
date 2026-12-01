@@ -219,6 +219,14 @@ It refuses to run while a model is being joined or optimised, because restarting
 
 Changes to `deploy/.env` take effect the same way: edit, then `./deploy/deploy.sh`.
 
+After the update that adds walk maps (walls and stairs for the app's walk-through), make them once for the models already on the server; new uploads get theirs automatically:
+
+```bash
+docker compose --project-directory deploy -f deploy/docker-compose.prod.yml --env-file deploy/.env exec app php artisan models:walk-maps
+```
+
+The queue builds them in the background, a few seconds each. Users see walls and stairs the next time they download the model.
+
 ## Rolling back
 
 Each deploy is an image tagged with the git commit. The script prints the previous one when it finishes.

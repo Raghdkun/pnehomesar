@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
+import 'package:pnehomesar/features/viewer/domain/walk_world.dart';
 import 'package:vector_math/vector_math_64.dart';
 
 /// How the 3D view is being explored.
@@ -17,11 +18,15 @@ enum ViewPreset { home, front, right, back, left, top }
 
 /// The loaded model as the camera sees it: centred on the origin, Y up.
 class SceneInfo {
-  const SceneInfo({required this.size, required this.metresPerUnit});
+  SceneInfo({required this.size, required this.metresPerUnit, Vector3? centre})
+    : centre = centre ?? Vector3.zero();
 
   /// For a file that does not say how big it is: treated as a home 20 m
   /// across.
-  SceneInfo.unknown() : size = Vector3(2, 1, 2), metresPerUnit = 10;
+  SceneInfo.unknown()
+    : size = Vector3(2, 1, 2),
+      metresPerUnit = 10,
+      centre = Vector3.zero();
 
   /// Width, height and depth of the model in scene units.
   final Vector3 size;
@@ -29,6 +34,17 @@ class SceneInfo {
   /// Real metres in one scene unit (one glTF unit is one metre; the view
   /// rescales the model to a fixed size).
   final double metresPerUnit;
+
+  /// Where the scene's origin is in the model's own coordinates, in
+  /// metres. Needed to line the walk map up with what is drawn.
+  final Vector3 centre;
+
+  /// A point of the scene, in the model's own metres.
+  Vector3 toModel(Vector3 scene) => scene * metresPerUnit + centre;
+
+  double heightToModel(double sceneY) => sceneY * metresPerUnit + centre.y;
+
+  double heightToScene(double modelY) => (modelY - centre.y) / metresPerUnit;
 
   double get groundY => -size.y / 2;
 
@@ -76,12 +92,29 @@ class OrbitState {
 /// All camera movement for the 3D view, with no dependency on the
 /// rendering engine: gestures go in, a [CameraPose] comes out.
 class CameraRig {
-  CameraRig(this.scene, {double aspect = 0.5}) {
+  CameraRig(this.scene, {double aspect = 0.5, this.world}) {
     this.aspect = aspect;
     orbit = presetState(ViewPreset.home);
   }
 
   final SceneInfo scene;
+
+  /// The model's walls and floors, when the server has provided them.
+  /// With it, walking stops at walls, follows floors and climbs stairs.
+  /// Without it, walking passes through everything at one height.
+  WalkWorld? world;
+
+  /// How close the walker's centre may come to a wall, in metres.
+  static const double bodyRadiusMetres = 0.3;
+
+  /// The tallest step that is simply walked up, in metres. A stair is
+  /// about 0.18; a chair seat is 0.45 and must not count as one, or the
+  /// walker climbs the furniture.
+  static const double stepUpMetres = 0.3;
+
+  /// The furthest drop that is walked down; beyond it is an edge to stop
+  /// at, like a balcony.
+  static const double maxDropMetres = 1.2;
 
   /// Lens focal lengths in millimetres (on a 24 mm tall sensor). Indoors a
   /// wider lens shows more of a room, as a phone's wide camera does.
@@ -317,6 +350,33 @@ class CameraRig {
 
     final start = _insideModel(spot, margin: 1);
 
+    // With a map there is no need to guess from the screen, where the
+    // lowest thing in view may be the side of the terrain. Start on the
+    // lowest real floor that is not below the ground outdoors: the ground
+    // floor inside the home, the lawn outside it, never the basement.
+    final map = world;
+    if (map != null) {
+      final spotInModel = scene.toModel(start);
+
+      if (focused && seen.isNotEmpty) {
+        // Zoomed in on something: stand on that.
+        final exact = map.floorBelow(
+          spotInModel.x,
+          spotInModel.z,
+          scene.heightToModel(seen.first.y) + stepUpMetres,
+        );
+        if (exact != null) floorY = scene.heightToScene(exact);
+      } else {
+        final ground = map.outdoorGround;
+        final floors = map.floorsAt(spotInModel.x, spotInModel.z);
+        final entry = floors
+            .where((height) => ground == null || height >= ground - 0.5)
+            .firstOrNull;
+
+        if (entry != null) floorY = scene.heightToScene(entry);
+      }
+    }
+
     walkYaw = orbit.yaw;
     walkPitch = 0;
     _velocity = Vector3.zero();
@@ -324,6 +384,45 @@ class CameraRig {
     _heightOffset = 0;
     mode = ViewerMode.walk;
     position = Vector3(start.x, floorY + scene.units(eyeHeightMetres), start.z);
+
+    _faceOpenSpace();
+  }
+
+  /// Arriving nose to a wall is a poor welcome. Of eight directions, face
+  /// the one with the longest clear view, keeping the current one unless
+  /// another is clearly better.
+  void _faceOpenSpace() {
+    final map = world;
+    if (map == null) return;
+
+    final from = scene.toModel(position);
+    const reach = 12.0;
+
+    double open(double yaw) =>
+        map.blockedAt(
+          from.x,
+          from.y - 0.2,
+          from.z,
+          -math.sin(yaw),
+          -math.cos(yaw),
+          reach,
+        ) ??
+        reach;
+
+    var best = walkYaw;
+    var bestOpen = open(walkYaw) * 1.25;
+
+    for (var i = 1; i < 8; i++) {
+      final yaw = walkYaw + i * math.pi / 4;
+      final distance = open(yaw);
+
+      if (distance > bestOpen) {
+        best = yaw;
+        bestOpen = distance;
+      }
+    }
+
+    walkYaw = best;
   }
 
   /// Where on the screen to look for surfaces before [enterWalk]: the
@@ -408,15 +507,118 @@ class CameraRig {
 
     _velocity += (wanted - _velocity) * ease;
 
-    final moved = position + _velocity * seconds;
+    var travel = Vector3(_velocity.x, 0, _velocity.z) * seconds;
+
+    if (world != null) {
+      final intended = travel.length;
+      travel = _aroundWalls(travel);
+
+      // A glide to a tapped spot that runs into a wall is over: it must
+      // not push against the wall for ever.
+      if (_destination != null &&
+          intended > 1e-9 &&
+          travel.length < intended * 0.2) {
+        _destination = null;
+        _velocity = Vector3.zero();
+      }
+    }
+
     // Free to step a few metres outside, not to wander off into nothing.
     final half = scene.size * 0.5 + Vector3.all(scene.units(5));
+    final x = (position.x + travel.x).clamp(-half.x, half.x);
+    final z = (position.z + travel.z).clamp(-half.z, half.z);
 
-    position = Vector3(
-      moved.x.clamp(-half.x, half.x),
-      position.y + (_restingY - position.y) * ease,
-      moved.z.clamp(-half.z, half.z),
-    );
+    if (_standOn(x, z)) {
+      position
+        ..x = x
+        ..z = z;
+    } else {
+      // An edge too high to step off: stop here.
+      _velocity = Vector3.zero();
+      _destination = null;
+    }
+
+    position.y += (_restingY - position.y) * ease;
+  }
+
+  /// Find the floor at a spot about to be stepped onto, and adopt it.
+  /// False when stepping there would mean a fall.
+  bool _standOn(double x, double z) {
+    final map = world;
+    if (map == null) return true;
+
+    final spot = scene.toModel(Vector3(x, 0, z));
+    final current = scene.heightToModel(floorY);
+    final floor = map.floorBelow(spot.x, spot.z, current + stepUpMetres);
+
+    // Nothing below at all: off the edge of the map (outside the plot).
+    // Carry on level rather than trap the walker.
+    if (floor == null) return true;
+
+    if (current - floor > maxDropMetres) return false;
+
+    floorY = scene.heightToScene(floor);
+
+    return true;
+  }
+
+  /// Shorten a step so it ends a body's width from whatever is in the
+  /// way; if blocked, slide along the wall instead of stopping dead.
+  Vector3 _aroundWalls(Vector3 travel) {
+    if (travel.length < 1e-9) return travel;
+
+    final free = _clearDistance(travel);
+    if (free >= travel.length) return travel;
+
+    final along = travel.normalized() * free;
+    final rest = travel - along;
+    // Whichever of the two level directions is still open.
+    final slideX = Vector3(rest.x, 0, 0);
+    final slideZ = Vector3(0, 0, rest.z);
+    final openX = slideX.length < 1e-9 ? 0.0 : _clearDistance(slideX);
+    final openZ = slideZ.length < 1e-9 ? 0.0 : _clearDistance(slideZ);
+
+    if (openX >= slideX.length && slideX.length >= slideZ.length) {
+      return along + slideX;
+    }
+    if (openZ >= slideZ.length) return along + slideZ;
+    if (openX >= slideX.length) return along + slideX;
+
+    return along;
+  }
+
+  /// How far a step in this direction can go before the body would touch
+  /// something, in scene units. Checked at knee, hip and chest height.
+  /// The lowest is just above two stair risers: low enough to meet a chair
+  /// seat, high enough that the stairs ahead do not look like a wall.
+  double _clearDistance(Vector3 travel) {
+    final map = world!;
+    final length = travel.length;
+    final direction = travel / length;
+    final from = scene.toModel(position);
+    final floor = scene.heightToModel(floorY);
+    final reach = length * scene.metresPerUnit + bodyRadiusMetres;
+    var clear = length;
+
+    for (final height in const [0.4, 0.9, 1.4]) {
+      final hit = map.blockedAt(
+        from.x,
+        floor + height,
+        from.z,
+        direction.x,
+        direction.z,
+        reach,
+      );
+
+      if (hit != null) {
+        clear = math.min(
+          clear,
+          math.max(0, scene.units(hit - bodyRadiusMetres)),
+        );
+      }
+    }
+
+    return clear;
   }
 
   /// Glide to a spot that was tapped. Stops a little short of it, so a tap
@@ -433,11 +635,16 @@ class CameraRig {
 
     _destination = position + offset * ((distance - shortBy) / distance);
 
-    if ((point.y - floorY).abs() <= scene.units(1)) floorY = point.y;
+    // With a walk map the floor is followed step by step on the way.
+    if (world == null && (point.y - floorY).abs() <= scene.units(1)) {
+      floorY = point.y;
+    }
   }
 
   /// Raise or lower the eye, for upper floors and for looking from above.
   void changeHeight(double metres) {
+    if (_changeFloor(up: metres > 0)) return;
+
     final lowest = scene.groundY + scene.units(0.4);
     final highest = scene.groundY + scene.size.y + scene.units(3);
 
@@ -447,6 +654,31 @@ class CameraRig {
         scene.units(eyeHeightMetres);
     // The arrows act at once; gliding is for walking.
     position.y = _restingY;
+  }
+
+  /// With a walk map, the arrows go to the floor above or below this
+  /// spot, when there is one.
+  bool _changeFloor({required bool up}) {
+    final map = world;
+    if (map == null) return false;
+
+    final spot = scene.toModel(position);
+    final current = scene.heightToModel(floorY);
+    final found = up
+        ? map.floorBelow(spot.x, spot.z, current + 4.5)
+        : map.floorBelow(spot.x, spot.z, current - 1.5);
+
+    // Going up, a surface only counts if there is room to stand under the
+    // one above: a table top or a kitchen counter is not a floor.
+    if (found == null || (up && found < current + 2)) return false;
+
+    floorY = scene.heightToScene(found);
+    _heightOffset = 0;
+    _velocity = Vector3.zero();
+    _destination = null;
+    position.y = _restingY;
+
+    return true;
   }
 
   /// Eye height above the surface walking started on, in metres.

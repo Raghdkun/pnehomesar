@@ -42,4 +42,22 @@ return [
     // Seconds before the optimiser is stopped.
     'timeout' => (int) env('OPTIMIZER_TIMEOUT', 1800),
 
+    /*
+    | The walk map: the model's walls, floors and stairs as coarse triangles,
+    | used by the app's walk-through. Made from the file phones download.
+    | "cell" is the grid, in metres, that detail is reduced to. Objects whose
+    | name matches "skip" (a regular expression, case-insensitive) are left
+    | out, so doors modelled shut do not block the way.
+    */
+    'walk_map' => [
+        'enabled' => (bool) env('WALK_MAP_ENABLED', true),
+        'node' => env('NODE_BINARY', 'node'),
+        'script' => resource_path('node/collision.mjs'),
+        'cell' => (float) env('WALK_MAP_CELL', 0.1),
+        'skip' => env('WALK_MAP_SKIP', 'door'),
+        'memory_mb' => (int) env('WALK_MAP_MEMORY_MB', 3072),
+        'max_source_size' => (int) env('WALK_MAP_MAX_SOURCE_SIZE', 400 * 1024 * 1024),
+        'timeout' => 600,
+    ],
+
 ];

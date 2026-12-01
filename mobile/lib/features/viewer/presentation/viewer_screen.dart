@@ -7,6 +7,7 @@ import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/core/widgets/state_views.dart';
 import 'package:pnehomesar/features/models/domain/model_download.dart';
 import 'package:pnehomesar/features/models/presentation/download_controller.dart';
+import 'package:pnehomesar/features/viewer/data/walk_map_loader.dart';
 import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
 import 'package:pnehomesar/features/viewer/presentation/viewer_controls.dart';
@@ -137,7 +138,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   onAction: _retry,
                 ),
               if (_stage == _Stage.ready && _camera != null)
-                ViewerControls(camera: _camera!),
+                ViewerControls(
+                  camera: _camera!,
+                  world: ref.watch(walkWorldProvider(widget.modelId)).value,
+                ),
             ],
           ),
         },

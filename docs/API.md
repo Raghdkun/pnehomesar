@@ -17,6 +17,7 @@ Base URL: `https://live.pnehomes.com/api/v1` (local: `http://localhost:8000/api/
 | GET | `/models` | token | Assigned, published models (paginated) |
 | GET | `/models/{id}` | token | One model |
 | GET | `/models/{id}/thumbnail` | token | Thumbnail image |
+| GET | `/models/{id}/walk-map` | token | Walls and floors for the walk-through |
 | GET | `/models/{id}/download` | token | A short-lived signed URL for the GLB |
 | GET | `/models/{id}/file?...` | signature | The GLB itself. Supports `Range` |
 
@@ -142,6 +143,7 @@ Ordered by name. `200 OK`
 | `checksum_sha256` | Lowercase hex of that same file. Re-download only when it differs from the cached copy's. It changes when an admin replaces the file or the server re-optimises it |
 | `is_large_for_ar` | `true` above the server's threshold (150 MB by default). Warn before opening AR |
 | `thumbnail_url` | `null` when there is none. Needs the bearer token. The `v` query value changes when the image changes, so the URL is safe as a cache key |
+| `walk_map` | `null`, or `{ "url": "…", "size": 1583908 }` when the server has made a walk map for this exact file. See below |
 | `bedrooms`, `area_sqm`, `scale_note`, `description` | Optional, may be `null` |
 
 ## GET /models/{id}
@@ -151,6 +153,26 @@ Ordered by name. `200 OK`
 ## GET /models/{id}/thumbnail
 
 The image bytes (`image/jpeg`, `image/png` or `image/webp`) with `Cache-Control: private, max-age=86400`. `404` when the model has no thumbnail or is not visible to the caller.
+
+## GET /models/{id}/walk-map
+
+The model's walls, floors and stairs as a small set of triangles, so the app's walk-through can stop at walls and climb stairs. Needs the bearer token. `404` when there is no map for the current file or the model is not visible to the caller.
+
+- The map belongs to one version of the file: it is offered only while `checksum_sha256` is the file it was made from. Fetch it once per downloaded file and keep it beside that file.
+- It is optional. Without it the app still walks, passing through things.
+- Typical size: 1 to 3 MB.
+
+Format, little-endian:
+
+| Bytes | Content |
+|---|---|
+| 0–3 | `PNEC` |
+| 4–7 | version, `1` (uint32) |
+| 8–11 | vertex count (uint32) |
+| 12–15 | triangle count (uint32) |
+| 16–39 | bounds: min x, y, z then max x, y, z (float32) |
+| then | positions: 3 × float32 per vertex, in metres, in the model's own axes (Y up) |
+| then | triangles: 3 × uint32 vertex indices each |
 
 ## GET /models/{id}/download
 

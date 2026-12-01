@@ -8,15 +8,19 @@ import 'package:pnehomesar/core/theme/app_theme.dart';
 import 'package:pnehomesar/features/viewer/data/walk_settings.dart';
 import 'package:pnehomesar/features/viewer/domain/camera_rig.dart';
 import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
+import 'package:pnehomesar/features/viewer/domain/walk_world.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
 /// Everything the user touches in the 3D view, laid over the rendered
 /// model: gestures, zoom buttons, ready-made views, and walking through
 /// the home with a joystick.
 class ViewerControls extends ConsumerStatefulWidget {
-  const ViewerControls({required this.camera, super.key});
+  const ViewerControls({required this.camera, this.world, super.key});
 
   final SceneCamera camera;
+
+  /// The model's walls and floors. May arrive after the view has opened.
+  final WalkWorld? world;
 
   @override
   ConsumerState<ViewerControls> createState() => _ViewerControlsState();
@@ -24,7 +28,17 @@ class ViewerControls extends ConsumerStatefulWidget {
 
 class _ViewerControlsState extends ConsumerState<ViewerControls>
     with SingleTickerProviderStateMixin {
-  late final CameraRig _rig = CameraRig(widget.camera.scene);
+  late final CameraRig _rig = CameraRig(
+    widget.camera.scene,
+    world: widget.world,
+  );
+
+  @override
+  void didUpdateWidget(ViewerControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _rig.world = widget.world;
+  }
+
   late final Ticker _ticker = createTicker(_onTick);
 
   Size _viewport = Size.zero;

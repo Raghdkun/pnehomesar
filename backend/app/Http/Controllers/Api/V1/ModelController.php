@@ -86,6 +86,20 @@ class ModelController extends Controller
         return $response;
     }
 
+    public function walkMap(Request $request, int $id, ModelFileStore $files): Response
+    {
+        $model = $this->find($request, $id);
+
+        abort_unless($model->hasWalkMap(), 404);
+
+        $response = $files->response((string) $model->walk_map_path, 'walk-map.pnec', 'application/octet-stream', download: true);
+
+        // The URL carries the model file's version, so it never goes stale.
+        $response->headers->set('Cache-Control', 'private, max-age=86400');
+
+        return $response;
+    }
+
     private function find(Request $request, int $id): HomeModel
     {
         return HomeModel::query()->visibleTo($request->user())->findOrFail($id);

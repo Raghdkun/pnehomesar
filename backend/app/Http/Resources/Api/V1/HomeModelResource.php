@@ -36,6 +36,12 @@ class HomeModelResource extends JsonResource
             'thumbnail_url' => $this->thumbnail_path !== null
                 ? route('api.v1.models.thumbnail', ['id' => $this->id, 'v' => substr(md5($this->thumbnail_path), 0, 8)])
                 : null,
+            // Walls and floors for the walk-through, when there are any.
+            // Bearer-authenticated; the version changes with the model file.
+            'walk_map' => $this->hasWalkMap() ? [
+                'url' => route('api.v1.models.walk-map', ['id' => $this->id, 'v' => substr((string) $this->walk_map_for, 0, 12)]),
+                'size' => $this->walk_map_size,
+            ] : null,
             'published_at' => $this->published_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

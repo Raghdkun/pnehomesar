@@ -25,12 +25,26 @@ abstract class HomeModel with _$HomeModel {
 
     /// Needs the bearer token.
     String? thumbnailUrl,
+
+    /// Walls and floors for the walk-through, when the server has made
+    /// them for this version of the file.
+    WalkMapInfo? walkMap,
     DateTime? publishedAt,
     DateTime? updatedAt,
   }) = _HomeModel;
 
   factory HomeModel.fromJson(Map<String, dynamic> json) =>
       _$HomeModelFromJson(json);
+}
+
+/// Where to fetch a model's walk map (docs/API.md).
+@freezed
+abstract class WalkMapInfo with _$WalkMapInfo {
+  const factory WalkMapInfo({required String url, @Default(0) int size}) =
+      _WalkMapInfo;
+
+  factory WalkMapInfo.fromJson(Map<String, dynamic> json) =>
+      _$WalkMapInfoFromJson(json);
 }
 
 /// One page of the model list.

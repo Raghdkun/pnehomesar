@@ -31,5 +31,6 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('models/{id}', [ModelController::class, 'show'])->where('id', '[0-9]{1,15}')->name('models.show');
         Route::get('models/{id}/download', [ModelController::class, 'download'])->where('id', '[0-9]{1,15}')->name('models.download');
         Route::get('models/{id}/thumbnail', [ModelController::class, 'thumbnail'])->where('id', '[0-9]{1,15}')->name('models.thumbnail');
+        Route::get('models/{id}/walk-map', [ModelController::class, 'walkMap'])->where('id', '[0-9]{1,15}')->name('models.walk-map');
     });
 });

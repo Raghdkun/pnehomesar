@@ -4,10 +4,10 @@
 
 | Suite | Command (from) | Covers |
 |---|---|---|
-| Backend | `composer test` (`backend/`) | Pint, Larastan, 273 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
+| Backend | `composer test` (`backend/`) | Pint, Larastan, 289 Pest tests: auth, roles, chunked upload, resume, queue assembly, optimisation, assignments, API access rules, signed downloads, recovery of stuck work |
 | Dashboard | `composer ci:check` (`backend/`) | Adds frontend lint, formatting and TypeScript |
 | Dashboard, in a browser | `npm run test:e2e` (`backend/`) | 17 Playwright tests on the real pages: sign-in, access rules, create user, chunked upload, publish, assign, list search, confirmations, delete, and the mobile API seen from outside |
-| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 184 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
+| Mobile | `flutter analyze` and `flutter test` (`mobile/`) | 224 tests: repositories, state, sign-in, model list, download and cache, 3D viewer screen, AR screen logic with a fake AR session |
 | Mobile, on a device or simulator | `flutter test integration_test -d <device-id>` (`mobile/`) | Sign in, list, detail, sign out with a mocked API |
 
 The backend tests need the `postgres` dev container running.
@@ -102,16 +102,26 @@ Do every section on **both** the iPhone and the Android phone. Record the device
 
 **Walk inside**
 
-- [ ] From the opening view, tap "Walk inside": you are standing inside the home (or on the ground beside it), at eye level, not on the roof and not under the ground.
-- [ ] Push the stick forward: you move the way you are looking, at a walking pace. Release: you stop at once.
-- [ ] Drag anywhere else on the screen to look around, including up and down.
-- [ ] The up and down arrows raise and lower you half a metre at a time; use them for stairs, upper floors and steps between rooms. The label shows your height above where you started.
-- [ ] In "Look around", double-tap a spot on an upper floor or a terrace, then tap "Walk inside": you stand on that spot.
-- [ ] Walking goes through walls and furniture. That is expected for now; note whether it bothers you.
+The model needs a walk map for walls and stairs to work. New uploads get one automatically; for a model uploaded earlier, press "Optimise again" in the dashboard (or run `php artisan models:walk-maps` on the server) and download it again in the app.
+
+- [ ] From the opening view, tap "Walk inside": you are standing inside the home on the ground floor, at eye level, facing into a room. Not on the roof, not in the basement, not nose to a wall.
+- [ ] Push the stick a little: you walk. Push it all the way: you run. Release: you glide to a stop within a step, without a jerk.
+- [ ] Drag anywhere else on the screen to look around, including up and down. Rooms look wider than in "Look around" (a wider lens is used indoors).
+- [ ] **Walk into a wall:** you stop just short of it. Walk into it at an angle: you slide along it.
+- [ ] **Walk into a sofa, a bed, a kitchen island:** you stop. You do not climb onto them.
+- [ ] **Walk up a staircase** by pushing the stick: you climb it and arrive on the upper floor. Walk back down.
+- [ ] Walk to the edge of a balcony or a stair landing without a railing: you stop at the edge.
+- [ ] Walk out of a door onto a terrace and step down onto the lawn if the step is small.
+- [ ] **Doors:** note any doorway you cannot get through because the door is modelled shut. See known limitations.
+- [ ] Standing right at a window, the glass is invisible, so it looks as if you are outside. Turn around to check. Note whether this confuses you.
+- [ ] **Tap the floor** a few metres away: you walk there. Tap a wall or a sofa: you walk up to it and stop.
+- [ ] The up and down arrows take you to the floor above or below where you stand, when there is one.
+- [ ] The slider button opens walking settings: turning speed, "Drag up to look down", and "Turn the phone to look around".
+- [ ] **Turn the phone to look around** (hold it upright): turning left looks left, tilting up looks up. If either is reversed on your phone, report which. This has never run on a real phone.
+- [ ] After two minutes of walking with your real model: is it smooth? Is the phone hot?
 - [ ] "Look around" takes you back outside, looking at where you were.
-- [ ] Rotate the phone to landscape and back: the view survives.
-- [ ] Leave the screen and reopen it five times: no slowdown, no crash (resources are being freed).
-- [ ] Your real export, at whatever size you intend to ship: note the size, whether it opened, and how long it took.
+- [ ] In "Look around", double-tap a spot on an upper floor or a terrace, then tap "Walk inside": you stand on that spot.
+- [ ] With a model that has no walk map: walking still works, passing through walls, at one height changed by the arrows.
 
 ### 4. Camera permission
 
@@ -174,7 +184,9 @@ Stand where you have room.
 - **The AR plugin is a small project** with one main maintainer. All AR code that touches it is in one file, `mobile/lib/features/viewer/data/ar_flutter_plugin_viewer_service.dart`, behind the `ArViewerService` interface.
 - **Two copies of the Filament engine** ship on Android (one inside the 3D viewer, one inside the AR plugin). They compile together; whether they coexist at runtime has not been tested.
 - **Android out-of-memory is fatal.** The AR plugin reads the file into the Java heap, which is far smaller than the phone's total memory. An oversized model closes the app; the size limits above exist to prevent that.
-- **Walking has no collisions and does not climb.** You pass through walls, and stairs need the height arrows. The floor is found once, when walking starts, from what is on screen; a very unusual model (for example one seen from below) can start you at the wrong height, which the arrows correct.
+- **Doors modelled shut block the way.** The walk map treats a closed door as a wall. Objects whose name contains "door" are left out of the map so you can pass (`WALK_MAP_SKIP` on the server), but the export tested names its objects differently (`Rectangle…`, `Box311`), so that did nothing for it. Either export with doors open or tell me how doors are named in your exports.
+- **The walk map is coarse on purpose** (10 cm grid). A doorway narrower than about 70 cm may feel tight; obstacles between 30 and 40 cm tall can be walked through.
+- **Glass is solid and invisible.** You are stopped by windows, as you should be, but nothing shows that glass is there.
 - **"Front" is an assumption.** The side buttons assume the home's front faces the standard forward direction of the file. It is right for the export tested. If your exports face another way, the labels will be wrong until a per-model setting is added.
 - **Expired download links.** A download paused for longer than the link's lifetime (2 hours) gets a new link automatically, but restarts from zero: the download plugin cannot continue a partial file from a new address. Raise `API_DOWNLOAD_URL_TTL` on the server if this happens in practice.
 - **AR errors are caught indirectly.** The AR plugin reports a model that failed to load only by showing its own on-screen message. The app intercepts that message and shows its own screen instead. This is covered by tests but has never run against the real plugin on a device.

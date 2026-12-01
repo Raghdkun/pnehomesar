@@ -36,7 +36,15 @@ class ModelFileStore
      */
     public function storeGlb(HomeModel $model, string $localPath): string
     {
-        $path = $this->newGlbPath($model);
+        return $this->storeFile($model, $localPath, 'glb');
+    }
+
+    /**
+     * Move any generated local file into the model's folder.
+     */
+    public function storeFile(HomeModel $model, string $localPath, string $extension): string
+    {
+        $path = $model->id.'/'.Str::uuid().'.'.$extension;
         $disk = $this->disk();
 
         if ($disk instanceof LocalFilesystemAdapter) {

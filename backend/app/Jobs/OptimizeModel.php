@@ -151,5 +151,10 @@ class OptimizeModel implements ShouldBeUnique, ShouldQueue
         }
 
         $model->save();
+
+        // Whatever phones will now download gets its walk map.
+        if ($model->deliveryChecksum() !== null) {
+            BuildWalkMap::dispatch($model->id, $model->deliveryChecksum());
+        }
     }
 }

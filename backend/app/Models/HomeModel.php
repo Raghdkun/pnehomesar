@@ -66,6 +66,7 @@ class HomeModel extends Model
             'file_size' => 'integer',
             'optimization_status' => OptimizationStatus::class,
             'optimized_size' => 'integer',
+            'walk_map_size' => 'integer',
             'bedrooms' => 'integer',
             'area_sqm' => 'decimal:2',
             'published_at' => 'datetime',
@@ -133,6 +134,17 @@ class HomeModel extends Model
     public function deliveryChecksum(): ?string
     {
         return $this->hasOptimizedFile() ? $this->optimized_checksum_sha256 : $this->checksum_sha256;
+    }
+
+    /**
+     * Whether there is a walk map for the file phones currently receive. One
+     * made for an earlier file does not count.
+     */
+    public function hasWalkMap(): bool
+    {
+        return $this->walk_map_path !== null
+            && $this->walk_map_for !== null
+            && $this->walk_map_for === $this->deliveryChecksum();
     }
 
     /**

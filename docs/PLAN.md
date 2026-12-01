@@ -416,3 +416,25 @@ Agreed on 2026-12-01, in this order: (10) more freedom in the 3D view, (11) a sh
 - Verified on the iOS Simulator with the real optimised export: opening view, zoom, turn, double-tap focus (lands on the tapped spot), all controls after idling, walking inside the house. 184 Flutter tests, analyzer clean, Android debug APK builds.
 - Not verified: any of it on a physical phone (frame rate with the real model, how the joystick feels), and Android beyond compiling.
 
+### Phase 11 — walking like a game (done)
+
+Agreed on 2026-12-01 after trying Phase 10: make the walk-through feel like a game. Done in two parts.
+
+**Controls and feel (app only)**
+
+- Speed eases in and out; pushing the stick all the way runs (2.2 and 4.5 m/s).
+- An 18 mm lens while walking, 28 mm outside.
+- Tap a spot to walk there. Optional: turn the phone to look around (gyroscope). Settings for turning speed and inverted look, kept on the device.
+
+**Walls, gravity and stairs**
+
+- The server makes a "walk map" for every model: its surfaces reduced to a 10 cm grid (`backend/resources/node/collision.mjs`, run by the new `BuildWalkMap` queue job after optimisation). For the real export: 1.75 million triangles become 87 thousand, a 1.6 MB file, in under 5 seconds and under 500 MB of memory. It reuses the glTF Transform copy already installed for the optimiser; no new server dependency.
+- The API offers it per model (`walk_map`, `GET /models/{id}/walk-map`), only for the exact file it was made from. The app fetches it once and keeps it beside the model, so it works offline afterwards.
+- In the app, `WalkWorld` sorts the triangles into a one-metre grid and answers two questions: what is under my feet, and what is in my way. `CameraRig` uses it to stop a body's width from walls and furniture, slide along them, follow floors, climb steps up to 30 cm, step down up to 1.2 m and stop at higher edges. The arrows move between storeys.
+- Walking now starts on the ground floor, found from the map itself (the lowest proper floor not below the ground outdoors), facing the most open direction.
+- Found on the real model and fixed: the house has a basement and its ground floor is 70 cm above the lawn, so "lowest thing seen on screen" started the walk in the basement; a 55 cm step allowance let the walker climb chairs like stairs.
+- Existing models need `php artisan models:walk-maps` once after this is deployed (or "Optimise again" per model).
+- Verified on the iOS Simulator with the real export: starts in the living room at eye height, stops at furniture and at the window wall, tap-to-go walks to a bed and stops at it. Backend 289 tests, Flutter 224, analyzer clean. The generator was also run inside the server's container image.
+- Not verified: anything on a physical phone; stairs on the real model (unit-tested only); the gyroscope look (no gyroscope on a simulator, so the turn directions are from the documentation, not from trying it); Android beyond compiling.
+- Seen while testing, not addressed here: in the phone copy some bedding is bright magenta and crumpled. That is the optimiser's doing (a lost texture and over-simplified cloth) and belongs with the HD copy work.
+
