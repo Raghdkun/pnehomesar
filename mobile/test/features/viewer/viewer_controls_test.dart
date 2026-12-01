@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pnehomesar/features/viewer/data/walk_settings.dart';
 import 'package:pnehomesar/features/viewer/presentation/viewer_controls.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
@@ -7,18 +12,38 @@ import '../../helpers/viewer_fakes.dart';
 
 void main() {
   late FakeSceneCamera camera;
+  late Directory directory;
+  late StreamController<({double x, double y})> rotation;
+
+  setUp(() {
+    directory = Directory.systemTemp.createTempSync('viewer_controls_test');
+    rotation = StreamController.broadcast(sync: true);
+  });
+
+  tearDown(() async {
+    await rotation.close();
+    directory.deleteSync(recursive: true);
+  });
 
   Future<void> pump(WidgetTester tester, {bool reduceMotion = false}) async {
     camera = FakeSceneCamera();
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: MediaQueryData(
-            size: const Size(400, 800),
-            disableAnimations: reduceMotion,
+      ProviderScope(
+        overrides: [
+          walkSettingsFileProvider.overrideWithValue(
+            () async => File('${directory.path}/walk_settings.json'),
           ),
-          child: Scaffold(body: ViewerControls(camera: camera)),
+          phoneRotationProvider.overrideWithValue(rotation.stream),
+        ],
+        child: MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(400, 800),
+              disableAnimations: reduceMotion,
+            ),
+            child: Scaffold(body: ViewerControls(camera: camera)),
+          ),
         ),
       ),
     );
@@ -208,12 +233,16 @@ void main() {
       }
 
       final moved = camera.eye.distanceTo(start);
-      // About one second at 2.5 m/s, in a scene of 10 m per unit.
-      expect(moved, inInclusiveRange(0.15, 0.3));
-      expect(camera.eye.y, start.y);
+      // About one second with the stick pushed fully (running, 4.5 m/s),
+      // in a scene of 10 m per unit.
+      expect(moved, inInclusiveRange(0.3, 0.46));
+      expect(camera.eye.y, closeTo(start.y, 1e-6));
 
       await touch.up();
-      await tester.pump(const Duration(milliseconds: 33));
+      // Coasts briefly, then stands still.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
       final stopped = camera.eye.clone();
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 33));
@@ -254,6 +283,124 @@ void main() {
       await tester.tap(find.byKey(const Key('viewer-height-down')));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('1.6 m'), findsOneWidget);
+    });
+
+    testWidgets('uses a wider lens indoors and the normal one outside', (
+      tester,
+    ) async {
+      await pump(tester);
+      final outside = camera.lens!.focalLength;
+
+      await enter(tester);
+      expect(camera.lens!.focalLength, lessThan(outside));
+
+      await tester.tap(find.text('Look around'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(camera.lens!.focalLength, outside);
+    });
+
+    testWidgets('tapping the floor walks there', (tester) async {
+      await pump(tester);
+      await enter(tester);
+      final start = camera.eye.clone();
+
+      // Something is drawn 4 m ahead of where the finger lands.
+      camera.depth = 0.4;
+      await tester.tapAt(tester.getCenter(gestures) + const Offset(0, 60));
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
+
+      expect(camera.eye.distanceTo(start), inInclusiveRange(0.25, 0.45));
+
+      final rested = camera.eye.clone();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(camera.eye.distanceTo(rested), lessThan(1e-9));
+    });
+
+    testWidgets('tapping empty background does not move you', (tester) async {
+      await pump(tester);
+      await enter(tester);
+      final start = camera.eye.clone();
+
+      camera.depth = null;
+      await tester.tapAt(tester.getCenter(gestures));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+      }
+
+      expect(camera.eye.distanceTo(start), lessThan(1e-9));
+    });
+
+    testWidgets('settings change how dragging looks around, and are kept', (
+      tester,
+    ) async {
+      await pump(tester);
+      await enter(tester);
+
+      Future<double> dragUp() async {
+        final before = camera.target.y - camera.eye.y;
+        await tester.dragFrom(
+          tester.getCenter(gestures) - const Offset(0, 100),
+          const Offset(0, -60),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        return (camera.target.y - camera.eye.y) - before;
+      }
+
+      // By default dragging up moves the scene up: the view tips down.
+      expect(await dragUp(), lessThan(0));
+
+      await tester.tap(find.byKey(const Key('viewer-walk-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('walk-invert')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(200, 100));
+      await tester.pumpAndSettle();
+
+      expect(await dragUp(), greaterThan(0));
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(
+        File('${directory.path}/walk_settings.json').readAsStringSync(),
+        contains('"invert_look":true'),
+      );
+    });
+
+    testWidgets('turning the phone looks around only when switched on', (
+      tester,
+    ) async {
+      await pump(tester);
+      await enter(tester);
+      final target = camera.target.clone();
+
+      Future<void> turnPhone() async {
+        for (var i = 0; i < 10; i++) {
+          rotation.add((x: 0, y: 1));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      await turnPhone();
+      expect(camera.target.distanceTo(target), lessThan(1e-9));
+
+      await tester.tap(find.byKey(const Key('viewer-walk-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('walk-motion')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(200, 100));
+      await tester.pumpAndSettle();
+
+      await turnPhone();
+      expect(camera.target.distanceTo(target), greaterThan(0.05));
+      // Turning the head, not moving the feet.
+      expect(camera.eye.x, closeTo(0, 1e-6));
     });
 
     testWidgets('"Look around" returns to the outside view', (tester) async {

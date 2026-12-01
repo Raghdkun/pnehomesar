@@ -21,6 +21,7 @@ import 'package:pnehomesar/features/settings/presentation/settings_screen.dart';
 import 'package:pnehomesar/features/viewer/data/ar_flutter_plugin_viewer_service.dart';
 import 'package:pnehomesar/features/viewer/data/camera_permission.dart';
 import 'package:pnehomesar/features/viewer/data/glb_inspector.dart';
+import 'package:pnehomesar/features/viewer/data/walk_settings.dart';
 import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:pnehomesar/features/viewer/presentation/orbit_viewer.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
@@ -115,6 +116,10 @@ List<Override> appOverrides({
   modelsCacheProvider.overrideWithValue(
     ModelsCache(directory: () async => cacheDirectory),
   ),
+  walkSettingsFileProvider.overrideWithValue(
+    () async => File('${cacheDirectory.path}/walk_settings.json'),
+  ),
+  phoneRotationProvider.overrideWithValue(const Stream.empty()),
   packageInfoProvider.overrideWith(
     (ref) async => PackageInfo(
       appName: 'PNEHOMES AR',

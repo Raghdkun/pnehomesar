@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pnehomesar/core/theme/app_theme.dart';
+import 'package:pnehomesar/features/viewer/data/walk_settings.dart';
 import 'package:pnehomesar/features/viewer/domain/camera_rig.dart';
 import 'package:pnehomesar/features/viewer/domain/scene_camera.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
@@ -11,16 +13,16 @@ import 'package:vector_math/vector_math_64.dart' show Vector3;
 /// Everything the user touches in the 3D view, laid over the rendered
 /// model: gestures, zoom buttons, ready-made views, and walking through
 /// the home with a joystick.
-class ViewerControls extends StatefulWidget {
+class ViewerControls extends ConsumerStatefulWidget {
   const ViewerControls({required this.camera, super.key});
 
   final SceneCamera camera;
 
   @override
-  State<ViewerControls> createState() => _ViewerControlsState();
+  ConsumerState<ViewerControls> createState() => _ViewerControlsState();
 }
 
-class _ViewerControlsState extends State<ViewerControls>
+class _ViewerControlsState extends ConsumerState<ViewerControls>
     with SingleTickerProviderStateMixin {
   late final CameraRig _rig = CameraRig(widget.camera.scene);
   late final Ticker _ticker = createTicker(_onTick);
@@ -65,8 +67,42 @@ class _ViewerControlsState extends State<ViewerControls>
     _wake();
   }
 
+  StreamSubscription<({double x, double y})>? _rotation;
+  DateTime? _lastRotation;
+
+  /// Turning the phone turns the view, while walking with that setting on.
+  void _listenToRotation({required bool on}) {
+    if (!on) {
+      unawaited(_rotation?.cancel());
+      _rotation = null;
+      _lastRotation = null;
+
+      return;
+    }
+
+    _rotation ??= ref.read(phoneRotationProvider).listen((rate) {
+      final now = DateTime.now();
+      final seconds = _lastRotation == null
+          ? 0.0
+          : now.difference(_lastRotation!).inMicroseconds / 1e6;
+      _lastRotation = now;
+
+      // A gap (the app was in the background) is not a turn.
+      if (seconds <= 0 || seconds > 0.25 || _rig.mode != ViewerMode.walk) {
+        return;
+      }
+
+      // Held upright: turning the phone left is a positive turn about the
+      // axis up the screen; tipping its top away is negative about the
+      // axis across it.
+      _rig.lookBy(rate.y * seconds, rate.x * seconds);
+      _changed();
+    }, onError: (Object _) {});
+  }
+
   @override
   void dispose() {
+    unawaited(_rotation?.cancel());
     _ticker.dispose();
     super.dispose();
   }
@@ -98,15 +134,18 @@ class _ViewerControlsState extends State<ViewerControls>
       }
     }
 
-    if (_rig.mode == ViewerMode.walk && _stick != Offset.zero) {
+    final walking = _rig.mode == ViewerMode.walk;
+
+    if (walking && (_stick != Offset.zero || _rig.moving)) {
       // A dropped frame must not become a leap through a wall.
-      _rig.walk(_stick, math.min(seconds, 0.1));
+      _rig.step(_stick, math.min(seconds, 0.1));
       _dirty = true; // in the loop already
     }
 
     if (_dirty && !_sending) unawaited(_send());
 
-    final moving = _to != null || _stick != Offset.zero;
+    final moving =
+        _to != null || _stick != Offset.zero || (walking && _rig.moving);
     if (!moving && !_dirty && !_sending) _ticker.stop();
   }
 
@@ -131,11 +170,21 @@ class _ViewerControlsState extends State<ViewerControls>
 
     _viewport = size;
     _rig.aspect = size.width / size.height;
+    _applyLens();
     _changed();
+  }
 
+  /// The lens depends on the shape of the view and on the mode: walking
+  /// uses a wider one.
+  void _applyLens() {
     unawaited(
       widget.camera
-          .setLens(near: _rig.near, far: _rig.far, aspect: _rig.aspect)
+          .setLens(
+            near: _rig.near,
+            far: _rig.far,
+            aspect: _rig.aspect,
+            focalLength: _rig.focalLength,
+          )
           .catchError((Object _) {}),
     );
   }
@@ -198,7 +247,13 @@ class _ViewerControlsState extends State<ViewerControls>
 
     setState(() {
       if (_rig.mode == ViewerMode.walk) {
-        _rig.lookBy(moved.dx * perPixel, moved.dy * perPixel);
+        final settings = ref.read(walkSettingsProvider);
+        final turn = perPixel * settings.lookSensitivity;
+
+        _rig.lookBy(
+          moved.dx * turn,
+          moved.dy * turn * (settings.invertLook ? -1 : 1),
+        );
       } else if (details.pointerCount >= 2) {
         _rig
           ..zoomBy(details.scale / _lastScale)
@@ -277,8 +332,45 @@ class _ViewerControlsState extends State<ViewerControls>
         _rig.exitWalk();
       }
 
+      _applyLens();
       _changed();
     });
+
+    _listenToRotation(
+      on: mode == ViewerMode.walk && ref.read(walkSettingsProvider).motionLook,
+    );
+  }
+
+  /// Walking: tap a spot to go there.
+  Future<void> _onTap(Offset at) async {
+    if (_rig.mode != ViewerMode.walk || _viewport.isEmpty) return;
+
+    final depth = await widget.camera.depthAt(
+      Offset(at.dx / _viewport.width, at.dy / _viewport.height),
+      near: _rig.near,
+      far: _rig.far,
+    );
+
+    if (!mounted || depth == null || _rig.mode != ViewerMode.walk) return;
+
+    _rig.goTo(_rig.pointAt(at, _viewport, depth));
+    _changed();
+  }
+
+  Future<void> _openWalkSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => const _WalkSettingsSheet(),
+    );
+
+    if (!mounted) return;
+
+    _listenToRotation(
+      on:
+          _rig.mode == ViewerMode.walk &&
+          ref.read(walkSettingsProvider).motionLook,
+    );
   }
 
   @override
@@ -297,9 +389,15 @@ class _ViewerControlsState extends State<ViewerControls>
               behavior: HitTestBehavior.opaque,
               onScaleStart: _onScaleStart,
               onScaleUpdate: _onScaleUpdate,
-              onDoubleTapDown: (details) =>
-                  _doubleTapAt = details.localPosition,
-              onDoubleTap: _onDoubleTap,
+              // Walking uses a single tap, which must not wait to see
+              // whether a second one follows.
+              onTapUp: walking
+                  ? (details) => _onTap(details.localPosition)
+                  : null,
+              onDoubleTapDown: walking
+                  ? null
+                  : (details) => _doubleTapAt = details.localPosition,
+              onDoubleTap: walking ? null : _onDoubleTap,
             ),
             Positioned(
               top: Gaps.sm,
@@ -423,6 +521,13 @@ class _ViewerControlsState extends State<ViewerControls>
         mainAxisSize: MainAxisSize.min,
         children: [
           _RoundButton(
+            key: const Key('viewer-walk-settings'),
+            icon: Icons.tune_rounded,
+            label: 'Walking settings',
+            onPressed: _openWalkSettings,
+          ),
+          const SizedBox(height: Gaps.md),
+          _RoundButton(
             key: const Key('viewer-height-up'),
             icon: Icons.keyboard_arrow_up_rounded,
             label: 'Go up',
@@ -455,7 +560,7 @@ class _ViewerControlsState extends State<ViewerControls>
       right: Gaps.md,
       top: 64,
       child: Center(
-        child: _Hint('Stick to move · Drag to look · Arrows for height'),
+        child: _Hint('Stick or tap the floor to move · Drag to look'),
       ),
     ),
   ];
@@ -586,6 +691,60 @@ class _JoystickState extends State<_Joystick> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WalkSettingsSheet extends ConsumerWidget {
+  const _WalkSettingsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(walkSettingsProvider);
+    final controller = ref.read(walkSettingsProvider.notifier);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gaps.md, 0, Gaps.md, Gaps.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Walking', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: Gaps.md),
+            const Text('How fast the view turns when you drag'),
+            Slider(
+              key: const Key('walk-sensitivity'),
+              value: settings.lookSensitivity,
+              min: WalkSettings.minSensitivity,
+              max: WalkSettings.maxSensitivity,
+              divisions: 21,
+              label: '${settings.lookSensitivity.toStringAsFixed(1)}×',
+              semanticFormatterCallback: (value) =>
+                  '${value.toStringAsFixed(1)} times',
+              onChanged: (value) =>
+                  controller.change(settings.copyWith(lookSensitivity: value)),
+            ),
+            SwitchListTile.adaptive(
+              key: const Key('walk-invert'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Drag up to look down'),
+              value: settings.invertLook,
+              onChanged: (value) =>
+                  controller.change(settings.copyWith(invertLook: value)),
+            ),
+            SwitchListTile.adaptive(
+              key: const Key('walk-motion'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Turn the phone to look around'),
+              subtitle: const Text('Hold the phone upright, like a window.'),
+              value: settings.motionLook,
+              onChanged: (value) =>
+                  controller.change(settings.copyWith(motionLook: value)),
+            ),
+          ],
         ),
       ),
     );

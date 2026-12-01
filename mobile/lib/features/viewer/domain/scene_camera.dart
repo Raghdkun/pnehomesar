@@ -13,6 +13,7 @@ abstract interface class SceneCamera {
     required double near,
     required double far,
     required double aspect,
+    required double focalLength,
   });
 
   Future<void> setPose(Vector3 eye, Vector3 target);

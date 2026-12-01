@@ -176,32 +176,134 @@ void main() {
       expect(camera.pose.target.y, closeTo(camera.pose.eye.y, 1e-9));
     });
 
-    test(
-      'the stick moves forward the way the camera faces, at walking pace',
-      () {
-        final camera = rig()
-          ..orbit = rig().presetState(ViewPreset.front)
-          ..enterWalk();
-        final start = camera.position.clone();
+    /// Hold the stick for a while, in small frames as the app does.
+    void hold(CameraRig camera, Offset stick, double seconds) {
+      for (var t = 0.0; t < seconds - 1e-9; t += 1 / 60) {
+        camera.step(stick, 1 / 60);
+      }
+    }
 
-        camera.walk(const Offset(0, 1), 2);
+    test('the stick moves forward the way the camera faces, at walking '
+        'pace', () {
+      final camera = rig()
+        ..orbit = rig().presetState(ViewPreset.front)
+        ..enterWalk();
+      final start = camera.position.clone();
 
-        // Facing -Z from the front; 2.5 m/s for 2 s is 5 m, 0.5 units.
-        expect(camera.position.z, closeTo(start.z - 0.5, 1e-9));
-        expect(camera.position.x, closeTo(start.x, 1e-9));
-        expect(camera.position.y, start.y);
+      hold(camera, const Offset(0, 0.92), 2);
 
-        camera.walk(const Offset(1, 0), 1);
-        expect(camera.position.x, closeTo(start.x + 0.25, 1e-9));
-      },
-    );
+      // Facing -Z from the front. 2.2 m/s for 2 s, less the moment it
+      // takes to get going: a little under 4.4 m (0.44 units).
+      expect(start.z - camera.position.z, inInclusiveRange(0.40, 0.44));
+      expect(camera.position.x, closeTo(start.x, 1e-9));
+      expect(camera.position.y, closeTo(start.y, 1e-9));
+    });
+
+    test('pushing the stick all the way runs', () {
+      final walker = rig()..enterWalk();
+      final runner = rig()..enterWalk();
+
+      hold(walker, const Offset(0, 0.8), 2);
+      hold(runner, const Offset(0, 1), 2);
+
+      expect(
+        runner.position.z.abs(),
+        greaterThan(walker.position.z.abs() * 1.8),
+      );
+    });
+
+    test('movement eases in and coasts to a stop instead of jerking', () {
+      final camera = rig()..enterWalk();
+
+      camera.step(const Offset(0, 0.92), 1 / 60);
+      final firstFrame = camera.position.z.abs();
+      // Full speed would cover 2.2 m/s / 60 = 0.0037 units in one frame.
+      expect(firstFrame, lessThan(0.0037 * 0.3));
+
+      hold(camera, const Offset(0, 0.92), 1);
+      final released = camera.position.z;
+      expect(camera.moving, isTrue);
+
+      hold(camera, Offset.zero, 1);
+      // Carried on a little after release, then came to rest.
+      expect(camera.position.z, lessThan(released));
+      expect((camera.position.z - released).abs(), lessThan(0.05));
+      expect(camera.moving, isFalse);
+    });
 
     test('cannot wander far from the home', () {
       final camera = rig()..enterWalk();
 
-      camera.walk(const Offset(0, 1), 10000);
+      hold(camera, const Offset(0, 1), 60);
 
       expect(camera.position.z, closeTo(-(0.8 + 0.5), 1e-9));
+    });
+
+    test('a tapped spot is walked to, stopping just short of it', () {
+      final camera = rig()..enterWalk();
+      final floor = camera.floorY;
+
+      camera.goTo(Vector3(0.6, floor, 0));
+      expect(camera.moving, isTrue);
+      hold(camera, Offset.zero, 6);
+
+      // Half a metre (0.05 units) short of the spot.
+      expect(camera.position.x, closeTo(0.55, 0.01));
+      expect(camera.position.z, closeTo(0, 1e-6));
+      expect(camera.moving, isFalse);
+    });
+
+    test('a tapped step becomes the new floor; a tapped ceiling does not', () {
+      final camera = rig()..enterWalk();
+      final floor = camera.floorY;
+
+      // A stair 0.3 m up.
+      camera.goTo(Vector3(0.3, floor + 0.03, 0));
+      hold(camera, Offset.zero, 4);
+      expect(camera.floorY, closeTo(floor + 0.03, 1e-9));
+      expect(camera.position.y, closeTo(floor + 0.03 + 0.16, 1e-3));
+
+      // A point 2.5 m above: walk towards it, stay on this floor.
+      camera.goTo(Vector3(0.3, floor + 0.28, -0.5));
+      hold(camera, Offset.zero, 4);
+      expect(camera.floorY, closeTo(floor + 0.03, 1e-9));
+      expect(camera.position.z, lessThan(-0.3));
+    });
+
+    test('taking the stick cancels a tap-to-go', () {
+      final camera = rig()
+        ..orbit = rig().presetState(ViewPreset.front)
+        ..enterWalk();
+
+      // Head for a spot 9 m to the right, then push the stick forward.
+      camera.goTo(Vector3(0.9, camera.floorY, 0));
+      hold(camera, Offset.zero, 0.3);
+      hold(camera, const Offset(0, 1), 0.5);
+      hold(camera, Offset.zero, 3);
+
+      // Went forward instead, and never got near the tapped spot.
+      expect(camera.position.z, lessThan(-0.1));
+      expect(camera.position.x, lessThan(0.2));
+      expect(camera.moving, isFalse);
+    });
+
+    test('a tap right at your feet does nothing', () {
+      final camera = rig()..enterWalk();
+
+      camera.goTo(camera.position + Vector3(0.01, 0, 0));
+
+      expect(camera.moving, isFalse);
+    });
+
+    test('walking uses a wider lens than looking from outside', () {
+      final camera = rig();
+      final outside = camera.verticalFov;
+
+      camera.enterWalk();
+      expect(camera.verticalFov, greaterThan(outside * 1.3));
+
+      camera.exitWalk();
+      expect(camera.verticalFov, outside);
     });
 
     test('looking turns the head without moving, and stops short of '
@@ -231,9 +333,8 @@ void main() {
 
     test('leaving looks back at the spot from outside', () {
       final camera = rig()..enterWalk();
-      camera
-        ..walk(const Offset(1, 0), 1)
-        ..exitWalk();
+      hold(camera, const Offset(1, 0), 1);
+      camera.exitWalk();
 
       expect(camera.mode, ViewerMode.orbit);
       expect(camera.pose.target.x, closeTo(camera.position.x, 1e-9));

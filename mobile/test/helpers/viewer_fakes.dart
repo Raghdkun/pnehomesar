@@ -16,10 +16,13 @@ class FakeSceneCamera implements SceneCamera {
   final SceneInfo scene;
 
   final List<({Vector3 eye, Vector3 target})> poses = [];
-  ({double near, double far, double aspect})? lens;
+  ({double near, double far, double aspect, double focalLength})? lens;
 
-  /// What a double-tap finds under the finger; null is empty background.
+  /// What a tap finds under the finger; null is empty background.
   double? depth;
+
+  /// Where each depth reading was asked for, as fractions of the view.
+  final List<Offset> probes = [];
 
   Vector3 get eye => poses.last.eye;
   Vector3 get target => poses.last.target;
@@ -30,7 +33,9 @@ class FakeSceneCamera implements SceneCamera {
     required double near,
     required double far,
     required double aspect,
-  }) async => lens = (near: near, far: far, aspect: aspect);
+    required double focalLength,
+  }) async =>
+      lens = (near: near, far: far, aspect: aspect, focalLength: focalLength);
 
   @override
   Future<void> setPose(Vector3 eye, Vector3 target) async =>
@@ -41,5 +46,9 @@ class FakeSceneCamera implements SceneCamera {
     Offset position, {
     required double near,
     required double far,
-  }) async => depth;
+  }) async {
+    probes.add(position);
+
+    return depth;
+  }
 }

@@ -168,7 +168,13 @@ class _ThermionSceneCamera implements SceneCamera {
     required double near,
     required double far,
     required double aspect,
-  }) => _camera.setLensProjection(near: near, far: far, aspect: aspect);
+    required double focalLength,
+  }) => _camera.setLensProjection(
+    near: near,
+    far: far,
+    aspect: aspect,
+    focalLength: focalLength,
+  );
 
   @override
   Future<void> setPose(v.Vector3 eye, v.Vector3 target) =>

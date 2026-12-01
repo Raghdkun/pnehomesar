@@ -83,14 +83,30 @@ class CameraRig {
 
   final SceneInfo scene;
 
-  /// Vertical field of view of the engine's default 28 mm lens.
-  static final double verticalFov = 2 * math.atan(12 / 28);
+  /// Lens focal lengths in millimetres (on a 24 mm tall sensor). Indoors a
+  /// wider lens shows more of a room, as a phone's wide camera does.
+  static const double orbitLens = 28;
+  static const double walkLens = 18;
+
+  double get focalLength => mode == ViewerMode.walk ? walkLens : orbitLens;
+
+  double get verticalFov => 2 * math.atan(12 / focalLength);
 
   static const double eyeHeightMetres = 1.6;
-  static const double walkSpeedMetres = 2.5;
+  static const double walkSpeedMetres = 2.2;
+  static const double runSpeedMetres = 4.5;
   static const double closestMetres = 1;
 
+  /// Seconds for movement to pick up or die away: long enough not to
+  /// jerk, short enough to stop where you meant to.
+  static const double _easeSeconds = 0.12;
+
   double _aspect = 0.5;
+
+  // Walk mode movement.
+  Vector3 _velocity = Vector3.zero();
+  Vector3? _destination;
+  double _heightOffset = 0;
   ViewerMode mode = ViewerMode.orbit;
 
   late OrbitState orbit;
@@ -303,6 +319,9 @@ class CameraRig {
 
     walkYaw = orbit.yaw;
     walkPitch = 0;
+    _velocity = Vector3.zero();
+    _destination = null;
+    _heightOffset = 0;
     mode = ViewerMode.walk;
     position = Vector3(start.x, floorY + scene.units(eyeHeightMetres), start.z);
   }
@@ -337,32 +356,99 @@ class CameraRig {
     walkPitch = (walkPitch + pitch).clamp(-1.3, 1.3);
   }
 
-  /// Move for [seconds] with the joystick at [stick]: x right, y forward,
-  /// each from -1 to 1.
-  void walk(Offset stick, double seconds) {
-    final speed = scene.units(walkSpeedMetres) * seconds;
-    final forward = Vector3(-math.sin(walkYaw), 0, -math.cos(walkYaw));
-    final moved =
-        position + forward * (stick.dy * speed) + _right * (stick.dx * speed);
+  /// Whether a call to [step] would still change anything with the stick
+  /// released: coasting to a stop, gliding to a tapped spot, or settling
+  /// onto a new floor height.
+  bool get moving =>
+      _destination != null ||
+      _velocity.length > scene.units(0.02) ||
+      (position.y - _restingY).abs() > scene.units(0.005);
 
+  double get _restingY => floorY + scene.units(eyeHeightMetres) + _heightOffset;
+
+  /// Advance walking by [seconds] with the joystick at [stick]: x right,
+  /// y forward, each from -1 to 1. Speed eases in and out; pushing the
+  /// stick all the way runs.
+  void step(Offset stick, double seconds) {
+    if (seconds <= 0) return;
+
+    final push = math.min(stick.distance, 1).toDouble();
+    var wanted = Vector3.zero();
+
+    if (push > 0.05) {
+      // Taking the stick cancels a glide: the user is steering now.
+      _destination = null;
+
+      final forward = Vector3(-math.sin(walkYaw), 0, -math.cos(walkYaw));
+      final heading = (forward * stick.dy + _right * stick.dx)..normalize();
+      final metres = push > 0.92
+          ? runSpeedMetres
+          : walkSpeedMetres * (push / 0.92);
+
+      wanted = heading * scene.units(metres);
+    } else if (_destination case final Vector3 destination) {
+      final offset = Vector3(
+        destination.x - position.x,
+        0,
+        destination.z - position.z,
+      );
+      final metres = offset.length * scene.metresPerUnit;
+
+      if (metres < 0.05) {
+        _destination = null;
+      } else {
+        // Brisk across a room, slowing over the last metre.
+        wanted =
+            offset.normalized() *
+            scene.units((metres * 3).clamp(0.4, runSpeedMetres));
+      }
+    }
+
+    final ease = 1 - math.exp(-seconds / _easeSeconds);
+
+    _velocity += (wanted - _velocity) * ease;
+
+    final moved = position + _velocity * seconds;
     // Free to step a few metres outside, not to wander off into nothing.
     final half = scene.size * 0.5 + Vector3.all(scene.units(5));
 
     position = Vector3(
       moved.x.clamp(-half.x, half.x),
-      position.y,
+      position.y + (_restingY - position.y) * ease,
       moved.z.clamp(-half.z, half.z),
     );
   }
 
+  /// Glide to a spot that was tapped. Stops a little short of it, so a tap
+  /// on a wall or a sofa walks up to it rather than into it. A spot at a
+  /// slightly different height (a step, the next stair, a terrace) becomes
+  /// the new floor; one far above or below (a ceiling, a wall high up) only
+  /// gives the direction.
+  void goTo(Vector3 point) {
+    final offset = Vector3(point.x - position.x, 0, point.z - position.z);
+    final distance = offset.length;
+    final shortBy = scene.units(0.5);
+
+    if (distance <= shortBy) return;
+
+    _destination = position + offset * ((distance - shortBy) / distance);
+
+    if ((point.y - floorY).abs() <= scene.units(1)) floorY = point.y;
+  }
+
   /// Raise or lower the eye, for upper floors and for looking from above.
   void changeHeight(double metres) {
-    position.y = (position.y + scene.units(metres)).clamp(
-      scene.groundY + scene.units(0.4),
-      scene.groundY + scene.size.y + scene.units(3),
-    );
+    final lowest = scene.groundY + scene.units(0.4);
+    final highest = scene.groundY + scene.size.y + scene.units(3);
+
+    _heightOffset =
+        (_restingY + scene.units(metres)).clamp(lowest, highest) -
+        floorY -
+        scene.units(eyeHeightMetres);
+    // The arrows act at once; gliding is for walking.
+    position.y = _restingY;
   }
 
   /// Eye height above the surface walking started on, in metres.
-  double get heightMetres => (position.y - floorY) * scene.metresPerUnit;
+  double get heightMetres => (_restingY - floorY) * scene.metresPerUnit;
 }

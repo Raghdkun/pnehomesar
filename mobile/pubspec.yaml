@@ -25,6 +25,7 @@ dependencies:
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
   permission_handler: ^12.0.1
+  sensors_plus: ^7.1.1
   storage_space: ^1.4.0
   thermion_flutter: ^0.7.0
   vector_math: ^2.4.4
